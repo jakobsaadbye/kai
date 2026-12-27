@@ -28,6 +28,10 @@ test.beforeEach(({ page }) => page.clock.setFixedTime(new Date('2027-01-10T12:00
 test('a signed-out user signs in, and a wrong PIN is told', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('link', { name: 'Gå til Computicket' })).toHaveAttribute(
+    'href',
+    'https://computicket.dk/kbhswc',
+  );
   await page.getByLabel('E-mail').fill('eva@example.dk');
   await page.getByLabel('Pinkode').fill('0000');
   await page.keyboard.press('Enter');
@@ -68,6 +72,7 @@ test('all times but the last of a day are watched, changed and removed', async (
   await page.locator('button[data-value="2027-01-16"]').click();
   await page.getByRole('button', { name: 'Vælg alle' }).click();
   await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(5);
+  await expect(page.getByText('Tiderne er vejledende')).toBeVisible();
   await page.getByRole('checkbox', { name: /19:00/ }).uncheck();
   await expectAccessible(page);
   await save(page);
