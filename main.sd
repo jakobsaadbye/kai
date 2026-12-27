@@ -1,0 +1,44 @@
+import http;
+import encodings.json;
+import fmt;
+import time;
+
+Reply :: struct {
+    data: [..]Arrangement;
+}
+
+Organizer :: struct {
+    id:   int;
+    name: string;
+}
+
+Arrangement :: struct {
+    title:     string;
+    organizer: Organizer;
+    intervals: [..]Interval;
+}
+
+Interval :: struct {
+    fromDateTime: time.Time;
+    toDateTime:   time.Time;
+    capacity:     int;
+    freeSpots:    int;
+}
+
+main :: () {
+    headers := [http.Header{"SiteId", "kbhswc"}];   // the site's name in the url; without it the API answers 500
+    response, err := http.request("GET", "https://api.computicket.dk/v2/arrangements", headers);
+    if err != null { fmt.print("%", err.message); return; }
+    defer response.free();
+
+    reply, decodeError := json.decode<Reply>(response.body);
+    if decodeError != null { fmt.print("%", decodeError.message); return; }
+
+    for a in reply.data {
+        if a.organizer.id != 103829 { continue; }   // KAI, the organizer in your link
+        fmt.print("%", a.title);
+        for slot in a.intervals {
+            fmt.print("  %  % of % free", slot.fromDateTime.format("Mon 02 Jan 15:04"), slot.freeSpots, slot.capacity);
+        }
+    }
+}
