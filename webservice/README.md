@@ -33,9 +33,8 @@ over it (not in git; copy the example). The environment is `APP_ENVIRONMENT`, de
 |---|---|---|
 | `connectionString` | | how to connect to Postgres, as libpq takes it |
 | `secureCookies` | `false` | `true` with HTTPS: the session cookie is sent over HTTPS only |
-| `developmentSignIn` | `false` | any PIN signs the owner in, without Computicket. Never in production |
+| `developmentSignIn` | `false` | any email and PIN sign in, without Computicket. Never in production |
 | `appFolder` | | the folder of the built website, served at `/`. Empty when `ng serve` serves it |
-| `[owner]` `email` | | the one who can sign in, the email of a Computicket profile |
 | `[computicket]` `url`, `siteId` | `https://api.computicket.dk`, `kbhswc` | the API of Computicket, and KAI's site there |
 | `[monitoring]` `seconds` | `30` | between two checks for free times. `0` for never, as in `local` |
 | `[mail]` `apiKey`, `from` | | an API key of [Resend](https://resend.com) and the sender. Without a key the mails are written to the log |
@@ -43,9 +42,9 @@ over it (not in git; copy the example). The environment is `APP_ENVIRONMENT`, de
 
 ## Signing in
 
-The website signs in with the email and PIN of a Computicket profile. Only a user of the table `users` can; the owner
-of the settings is made one when the table is empty. The service passes the PIN on to Computicket and neither keeps nor
-logs it. A PIN is 4 digits, so after 5 failed tries within 15 minutes no more are passed on.
+The website signs in with the email and PIN of a Computicket profile. Anyone who has
+one can, and becomes a user the first time. The service passes the PIN on to Computicket and neither keeps nor logs it.
+A PIN is 4 digits, so after 5 failed tries of an email within 15 minutes, or 20 from an address, no more are passed on.
 
 ## The monitoring
 
@@ -69,6 +68,9 @@ bash kai/webservice/deploy/production/setup.sh kaiplus.saadbye.dk
 
 It ends with the secrets to add in GitHub, in the environment `production`. To change one later, change it there and run
 the workflow Deploy again.
+
+When `deploy/production/kaiplus-secrets` changes, a deploy stops before it changes anything, until root installs the new
+one on the server: `cd kai && git pull && install -m 755 webservice/deploy/production/kaiplus-secrets /usr/local/bin/`.
 
 | | |
 |---|---|

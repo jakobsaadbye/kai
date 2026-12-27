@@ -103,7 +103,6 @@ Done. Next, in GitHub, the repository, Settings, Environments, New environment "
   SSH_KEY        everything this writes:  cat $KEY
   SSH_HOST_KEY   this line:
 $ADDRESS $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)
-  OWNER_EMAIL    the email of your Computicket profile
   MAIL_API_KEY   an API key of Resend, and
   MAIL_FROM      the sender, e.g Kai+ <kai@example.dk>. Without these two the mails are only written to the log
 

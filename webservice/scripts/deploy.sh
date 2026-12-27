@@ -2,7 +2,7 @@
 # Deploys what is checked out to the server of Kai+ (scripts/deploy.sd). GitHub Actions runs it on each push to main
 # (.github/workflows/deploy.yml).
 #
-#   DEPLOY_HOST=deploy@kaiplus.saadbye.dk OWNER_EMAIL=... scripts/deploy.sh
+#   DEPLOY_HOST=deploy@kaiplus.saadbye.dk scripts/deploy.sh
 #
 # Needs Node, ssh, rsync and what scripts/build.sh needs, and an SSH key that the server's user deploy accepts.
 set -e

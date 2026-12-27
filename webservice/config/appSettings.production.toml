@@ -1,6 +1,6 @@
 # The settings of https://kaiplus.saadbye.dk: what is on main, deployed on each push. The rest of them are in
 # appSettings.production.secrets.toml on the server, which isn't in git: its connectionString is made there by
-# deploy/production/setup.sh, and its owner and mail service come from the environment production of the repository in
+# deploy/production/setup.sh, and its mail service comes from the environment production of the repository in
 # GitHub with each deploy.
 
 connectionString = ""

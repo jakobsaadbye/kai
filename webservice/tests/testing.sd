@@ -5,12 +5,12 @@ namespace tests;
 //
 //     @test
 //     deleteWish :: (t: *Test) {
-//         made := wishes.createWish(t.owner(), "2999-01-14", "16:00", "20:00");
-//         wishes.deleteWish(t.owner(), made.id);
-//         t.expect("it is gone", wishes.getWishes(t.owner()).count, 0);
+//         made := wishes.createWish(t.user(), "2999-01-14", "16:00", "20:00");
+//         wishes.deleteWish(t.user(), made.id);
+//         t.expect("it is gone", wishes.getWishes(t.user()).count, 0);
 //     }
 //
-// It calls the handlers of src/ as the website would, in a session of a user (t.owner(), t.as(email)), or the API over
+// It calls the handlers of src/ as the website would, in a session of a user (t.user(), t.as(email)), or the API over
 // HTTP (t.client()) to check what the router does: the envelope, who may call what, and cookies.
 
 import os;
@@ -96,9 +96,9 @@ as :: method (t: *Test, email: string) -> *app.Session {
     return session;
 }
 
-// A session of the owner of the settings
-owner :: method (t: *Test) -> *app.Session {
-    return t.as(OwnerEmail);
+// A session of the user every test has
+user :: method (t: *Test) -> *app.Session {
+    return t.as(UserEmail);
 }
 
 // ---- The database ----
@@ -200,7 +200,7 @@ header :: method (a: *Answer, name: string) -> string {
 
 // ---- Starting and stopping ----
 
-OwnerEmail :: "ejer@example.dk";
+UserEmail :: "eva@example.dk";
 
 // The service of the test on its database, with a pretend Computicket of its own
 start :: method (t: *Test, connectionString: string) -> error {
@@ -209,7 +209,6 @@ start :: method (t: *Test, connectionString: string) -> error {
     t.pretending = pretending;
 
     t.settings.connectionString = connectionString;
-    t.settings.owner.email      = OwnerEmail;
     t.settings.computicket.url  = url;
     t.settings.mail.url         = url;
     t.settings.mail.apiKey      = "test-key";
@@ -221,7 +220,9 @@ start :: method (t: *Test, connectionString: string) -> error {
     t.service = started.service;
     t.root = started.root;
     t.sql, err = postgres.connect(connectionString);
-    return err;
+    if err != null { return err; }
+    t.exec("INSERT INTO users (email) VALUES ($1)", UserEmail);
+    return null;
 }
 
 // Stops what the test started: the servers and the connections

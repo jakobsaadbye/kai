@@ -41,8 +41,7 @@ open :: (conn: *dbms.Connection) -> Database {
     tables.wishes.defaulted = ["created_at"];
     tables.freeTimes.relations = [dbms.Relation{name: "wish", column: "wish_id", table: "wishes", references: "id"}];
     tables.sessions.relations = [dbms.Relation{name: "user", column: "user_id", table: "users", references: "id"}];
-    tables.signInAttempts.relations = [dbms.Relation{name: "user", column: "user_id", table: "users", references: "id"}];
-    tables.users.relations = [dbms.Relation{name: "sessions", column: "user_id", table: "sessions", references: "id", many: true}, dbms.Relation{name: "signInAttempts", column: "user_id", table: "sign_in_attempts", references: "id", many: true}, dbms.Relation{name: "wishes", column: "user_id", table: "wishes", references: "id", many: true}];
+    tables.users.relations = [dbms.Relation{name: "sessions", column: "user_id", table: "sessions", references: "id", many: true}, dbms.Relation{name: "wishes", column: "user_id", table: "wishes", references: "id", many: true}];
     tables.wishes.relations = [dbms.Relation{name: "freeTimes", column: "wish_id", table: "free_times", references: "id", many: true}, dbms.Relation{name: "user", column: "user_id", table: "users", references: "id"}];
     tables.context.register(tables.freeTimes.tableInfo());
     tables.context.register(tables.sessions.tableInfo());

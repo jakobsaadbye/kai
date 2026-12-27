@@ -5,7 +5,7 @@
 //     DEPLOY_HOST=deploy@kaiplus.saadbye.dk deploy
 //
 // The settings that aren't in git come from the environment, in GitHub the secrets of the environment production:
-// OWNER_EMAIL, and MAIL_API_KEY and MAIL_FROM. Each deploy writes them to the secrets file of the server, with
+// MAIL_API_KEY and MAIL_FROM. Each deploy writes them to the secrets file of the server, with
 // kaiplus-secrets, next to the database password that setup.sh made there, which never leaves it.
 //
 // On the server, in /srv/kaiplus:
@@ -16,9 +16,8 @@
 import os;
 use fmt;
 
-// The settings that come from the environment
-Required :: ["OWNER_EMAIL"];
-Optional :: ["MAIL_API_KEY", "MAIL_FROM"];
+// The settings that come from the environment. Without them the mails are only written to the log
+Given :: ["MAIL_API_KEY", "MAIL_FROM"];
 
 // They are given to the server in this file, only readable by its owner, and removed again
 SettingsFile :: "build/production-settings";
@@ -32,12 +31,7 @@ main :: () {
 
     // All of them, before anything is built
     settings := newStringBuilder();
-    for name in Required {
-        value := setting(name);
-        if value == "" { fail(sprint("% is missing in the environment production of GitHub", name)); }
-        settings.add("%=%\n", name, value);
-    }
-    for name in Optional {
+    for name in Given {
         value := setting(name);
         if value == "" { print("== % isn't set, so the mails are only written to the log", name); }
         settings.add("%=%\n", name, value);
@@ -54,11 +48,8 @@ main :: () {
          sprint("rm -rf % && mkdir -p %/webservice/config %/webservice/migrations && cp build/main build/grate %/webservice/ && cp -r migrations/up %/webservice/migrations/ && cp config/appSettings.production.toml %/webservice/config/ && cp -r ../website/dist/website/browser %/website",
                 s, s, s, s, s, s, s));
 
-    // The secrets file is the server's own: --delete leaves it, as it is excluded
-    step(sprint("Copying them to %", host),
-         sprint("rsync -rlptz --delete --exclude='*.secrets.toml' %/ %:/srv/kaiplus/", Staging, host));
-
-    // Never on a command line, and never printed
+    // Before the files, so nothing is changed when kaiplus-secrets of the server doesn't know a setting. Never on a
+    // command line, and never printed
     step("Making the settings file", sprint("rm -f % && umask 077 && : > %", SettingsFile, SettingsFile));
     err := os.writeFile(SettingsFile as os.Path, settings.toString());
     if err != null { fail(err.message); }
@@ -66,6 +57,10 @@ main :: () {
     os.removeFile(SettingsFile as os.Path);
     if code != 0 { fail("Writing the settings on the server failed"); }
     print("== Wrote the settings on the server");
+
+    // The secrets file is the server's own: --delete leaves it, as it is excluded
+    step(sprint("Copying them to %", host),
+         sprint("rsync -rlptz --delete --exclude='*.secrets.toml' %/ %:/srv/kaiplus/", Staging, host));
 
     step("Applying the migrations", sprint("ssh % 'cd /srv/kaiplus/webservice && sudo -u kaiplus /srv/kaiplus/webservice/grate production'", host));
     step("Restarting the service", sprint("ssh % 'sudo /usr/bin/systemctl restart kaiplus'", host));

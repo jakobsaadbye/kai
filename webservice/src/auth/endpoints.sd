@@ -1,6 +1,6 @@
 namespace auth;
 
-// Signing in with a Computicket profile. Only a user of the table users can, and Computicket says if the PIN is right.
+// Signing in with a Computicket profile. Anyone who has one can, and Computicket says if the PIN is right.
 // The PIN is passed on to Computicket and never kept or logged
 
 import web;
@@ -22,8 +22,10 @@ addRoutes :: (api: *Api) {
     api.add(.member, signOut);
 }
 
-// The sign-ins of a user that may fail within AttemptMinutes, before the next ones aren't sent to Computicket
+// The sign-ins that may fail within AttemptMinutes, before the next ones aren't sent to Computicket: of an email, and
+// from an address, so nobody can try the same PIN on many emails
 MaxAttempts :: 5;
+MaxAttemptsOfAddress :: 20;
 AttemptMinutes :: 15;
 
 // A user as the website sees it
@@ -31,32 +33,51 @@ UserView :: struct {
     email: string;
 }
 
-// Signs in with the email and PIN of a Computicket profile, and sets the session cookie
+// Signs in with the email and PIN of a Computicket profile, and sets the session cookie. The first time makes the user
 @rpc
 signIn :: (session: *Session, email: string, pin: string) -> UserView {
     db := &session.db;
     wanted := email.trim().toLower();
-    user := db.users.where(u => u.email == wanted).first();
-    if user == null { throw web.unauthorized("E-mail eller pinkode er forkert"); }
+    if wanted.indexOf("@") < 1 || wanted.len > 254 { throw web.unauthorized("E-mail eller pinkode er forkert"); }
+    address := addressOf(session);
 
     // The attempt is kept before it is counted and tried, so many at once can't get past the limit
-    userId := user.id;
     cutoff := time.now().add(-AttemptMinutes * time.Minute);
+    for a in db.signInAttempts.where(a => a.createdAt.before(cutoff)).all() { db.signInAttempts.delete(a.id); }
     attempt := db.signInAttempts.create();
-    attempt.userId = userId;
+    attempt.email   = wanted;
+    attempt.address = address;
     db.saveChanges();
-    count := db.signInAttempts.where(a => a.userId == userId && a.createdAt.after(cutoff)).count();
-    if count > MaxAttempts { throw web.forbidden("For mange forsøg. Prøv igen om % minutter", AttemptMinutes); }
+    ofEmail   := db.signInAttempts.where(a => a.email == wanted).count();
+    ofAddress := db.signInAttempts.where(a => a.address == address).count();
+    if ofEmail > MaxAttempts || ofAddress > MaxAttemptsOfAddress {
+        throw web.forbidden("For mange forsøg. Prøv igen om % minutter", AttemptMinutes);
+    }
 
     if !session.service.settings.developmentSignIn {
         session.service.log.info("Computicket: signing in");
-        accepted, err := computicket.signIn(&session.service.settings.computicket, user.email, pin);
+        accepted, err := computicket.signIn(&session.service.settings.computicket, wanted, pin);
         if err != null { throw err; }
         if !accepted { throw web.unauthorized("E-mail eller pinkode er forkert"); }
     }
-    for a in db.signInAttempts.where(a => a.userId == userId).all() { db.signInAttempts.delete(a.id); }
-    startSession(session, userId);
-    return UserView{email: user.email};
+    for a in db.signInAttempts.where(a => a.email == wanted).all() { db.signInAttempts.delete(a.id); }
+    user := db.users.where(u => u.email == wanted).first();
+    if user == null {
+        user = db.users.create();
+        user.email = wanted;
+        db.saveChanges();
+    }
+    startSession(session, user.id);
+    return UserView{email: wanted};
+}
+
+// Where the request comes from: Caddy says it in X-Forwarded-For, and doesn't pass on what the browser wrote there
+@private
+addressOf :: (session: *Session) -> string {
+    forwarded, found := session.request.header("X-Forwarded-For");
+    if found && forwarded != "" { return forwarded; }
+    remote := session.request.remote.toString();
+    return remote.slice(0, remote.lastIndexOf(":"));   // Without the port
 }
 
 // The signed-in user

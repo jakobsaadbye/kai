@@ -8,40 +8,40 @@ use fmt;
 
 @test
 createWish :: (t: *Test) {
-    made := wishes.createWish(t.owner(), "2999-01-14", "16:00", "20:00");
+    made := wishes.createWish(t.user(), "2999-01-14", "16:00", "20:00");
     t.expect("what it answers", made, wishes.WishView{id: 1, day: "2999-01-14", fromTime: "16:00", toTime: "20:00"});
-    wishes.createWish(t.owner(), "2999-01-14", "07:00", "10:00");
-    wishes.createWish(t.owner(), "2998-12-31", "07:00", "10:00");
-    all := wishes.getWishes(t.owner());
+    wishes.createWish(t.user(), "2999-01-14", "07:00", "10:00");
+    wishes.createWish(t.user(), "2998-12-31", "07:00", "10:00");
+    all := wishes.getWishes(t.user());
     t.expect("the first day and time first", sprint("% % %", all[0].id, all[1].id, all[2].id), "3 2 1");
     t.expect("a day read again is the same", all[2], made);
-    t.fails("the same wish twice", web.Conflict, () { wishes.createWish(t.owner(), "2999-01-14", "16:00", "20:00"); });
+    t.fails("the same wish twice", web.Conflict, () { wishes.createWish(t.user(), "2999-01-14", "16:00", "20:00"); });
 }
 
 @test
 createWishChecks :: (t: *Test) {
-    t.fails("a day that isn't there", web.BadRequest, () { wishes.createWish(t.owner(), "2999-02-30", "16:00", "20:00"); });
-    t.fails("a day with a time", web.BadRequest, () { wishes.createWish(t.owner(), "2999-01-14T10:00:00Z", "16:00", "20:00"); });
-    t.fails("no day", web.BadRequest, () { wishes.createWish(t.owner(), "", "16:00", "20:00"); });
-    t.fails("a day that is over", web.BadRequest, () { wishes.createWish(t.owner(), "2020-01-14", "16:00", "20:00"); });
-    t.fails("a time that isn't there", web.BadRequest, () { wishes.createWish(t.owner(), "2999-01-14", "16:00", "24:00"); });
-    t.fails("a minute that isn't there", web.BadRequest, () { wishes.createWish(t.owner(), "2999-01-14", "16:60", "20:00"); });
-    t.fails("from after to", web.BadRequest, () { wishes.createWish(t.owner(), "2999-01-14", "20:00", "16:00"); });
-    t.fails("from is to", web.BadRequest, () { wishes.createWish(t.owner(), "2999-01-14", "16:00", "16:00"); });
+    t.fails("a day that isn't there", web.BadRequest, () { wishes.createWish(t.user(), "2999-02-30", "16:00", "20:00"); });
+    t.fails("a day with a time", web.BadRequest, () { wishes.createWish(t.user(), "2999-01-14T10:00:00Z", "16:00", "20:00"); });
+    t.fails("no day", web.BadRequest, () { wishes.createWish(t.user(), "", "16:00", "20:00"); });
+    t.fails("a day that is over", web.BadRequest, () { wishes.createWish(t.user(), "2020-01-14", "16:00", "20:00"); });
+    t.fails("a time that isn't there", web.BadRequest, () { wishes.createWish(t.user(), "2999-01-14", "16:00", "24:00"); });
+    t.fails("a minute that isn't there", web.BadRequest, () { wishes.createWish(t.user(), "2999-01-14", "16:60", "20:00"); });
+    t.fails("from after to", web.BadRequest, () { wishes.createWish(t.user(), "2999-01-14", "20:00", "16:00"); });
+    t.fails("from is to", web.BadRequest, () { wishes.createWish(t.user(), "2999-01-14", "16:00", "16:00"); });
 }
 
 @test
 pastWishes :: (t: *Test) {
     t.exec("INSERT INTO wishes (user_id, day, from_time, to_time) VALUES (1, (now() AT TIME ZONE 'Europe/Copenhagen')::date - 1, '10:00', '12:00'), (1, (now() AT TIME ZONE 'Europe/Copenhagen')::date, '10:00', '12:00')");
-    t.expect("only from today on", wishes.getWishes(t.owner()).count, 1);
+    t.expect("only from today on", wishes.getWishes(t.user()).count, 1);
 }
 
 @test
 deleteWish :: (t: *Test) {
     t.exec("INSERT INTO users (email) VALUES ('bo@example.dk')");
-    made := wishes.createWish(t.owner(), "2999-01-14", "16:00", "20:00");
+    made := wishes.createWish(t.user(), "2999-01-14", "16:00", "20:00");
     t.expect("another user doesn't see it", wishes.getWishes(t.as("bo@example.dk")).count, 0);
     t.fails("another user can't delete it", web.NotFound, () { wishes.deleteWish(t.as("bo@example.dk"), 1); });
-    wishes.deleteWish(t.owner(), made.id);
-    t.expect("it is gone", wishes.getWishes(t.owner()).count, 0);
+    wishes.deleteWish(t.user(), made.id);
+    t.expect("it is gone", wishes.getWishes(t.user()).count, 0);
 }

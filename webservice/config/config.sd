@@ -19,16 +19,10 @@ AppSettings :: struct {
     secureCookies:     bool;     // The session cookie only over https, in production
     developmentSignIn: bool;     // Any PIN signs in, without Computicket, for development only
     appFolder:         string;   // The built website, served at /. Empty when ng serve serves it
-    owner:             OwnerSettings;
     computicket:       ComputicketSettings;
     monitoring:        MonitoringSettings;
     mail:              MailSettings;
     logging:           LoggingSettings;
-}
-
-// The one who can sign in: made a user when there are none yet
-OwnerSettings :: struct {
-    email: string;
 }
 
 // The API of the site that KAI sells its tickets on
@@ -97,7 +91,6 @@ loadSettings :: (environment: string) -> AppSettings, error {
 check :: (settings: AppSettings) -> [..]string {
     problems: [..]string;
     if settings.connectionString == ""   { problems.add("connectionString is missing"); }
-    if settings.owner.email == ""        { problems.add("[owner] email is missing"); }
     if settings.computicket.url == ""    { problems.add("[computicket] url is missing"); }
     if settings.computicket.siteId == "" { problems.add("[computicket] siteId is missing"); }
     if settings.monitoring.seconds != 0 && settings.monitoring.seconds < 10 { problems.add("[monitoring] seconds must be 0 or at least 10, to go easy on Computicket"); }

@@ -23,7 +23,7 @@ memberOnly :: (t: *Test) {
 @test
 envelope :: (t: *Test) {
     c := t.client();
-    c.signIn("ejer@example.dk", "1234");
+    c.signIn("eva@example.dk", "1234");
     made := c.call("createWish", "{\"day\":\"2999-01-14\",\"fromTime\":\"16:00\",\"toTime\":\"20:00\"}");
     t.expect("createWish", made.body, "{\"result\":{\"id\":1,\"day\":\"2999-01-14\",\"fromTime\":\"16:00\",\"toTime\":\"20:00\",\"freeTimes\":[]}}");
     t.expect("deleteWish", c.call("deleteWish", "{\"id\":1}").status, 200);

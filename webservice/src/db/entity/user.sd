@@ -16,11 +16,6 @@ User :: struct {
         return dbms.relatedRows<UserSession>(self.dbLink, "sessions").where(row => row.userId == self.id);
     }
 
-    // sign_in_attempts_user_id_fkey
-    signInAttempts :: () -> dbms.Query<SignInAttempt> {
-        return dbms.relatedRows<SignInAttempt>(self.dbLink, "sign_in_attempts").where(row => row.userId == self.id);
-    }
-
     // wishes_user_id_fkey
     wishes :: () -> dbms.Query<Wish> {
         return dbms.relatedRows<Wish>(self.dbLink, "wishes").where(row => row.userId == self.id);

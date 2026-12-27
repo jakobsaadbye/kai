@@ -29,8 +29,6 @@ start :: (settings: config.AppSettings) -> Server, error {
     started := Server{service: service};
     err := checkMigrations(service);
     if err != null { return started, err; }
-    err = seedOwner(service);
-    if err != null { return started, err; }
 
     root := app.newApp(service);
     err = app.addRoutes(auth.newApi(root));
@@ -70,17 +68,4 @@ checkMigrations :: (service: *app.Service) -> error {
 
 AppliedMigration :: struct {
     name: string;
-}
-
-// The owner of the settings, when there are no users yet
-seedOwner :: (service: *app.Service) -> error {
-    conn, err := service.connect();
-    if err != null { return err; }
-    defer conn.close();
-    db := database.open(&conn);
-    count, err2 := db.users.count();
-    if err2 != null || count > 0 { return err2; }
-    owner := db.users.create();
-    owner.email = service.settings.owner.email.toLower();
-    return db.saveChanges();
 }
