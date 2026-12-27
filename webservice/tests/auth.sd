@@ -10,7 +10,7 @@ signIn :: (t: *Test) {
     c := t.client();
     t.expect("getMe without a session is 401", c.call("getMe").status, 401);
     signedIn := c.signIn(" Eva@Example.dk ", "1234");
-    t.expect("the email is trimmed and in lower case", signedIn.body, "{\"result\":{\"email\":\"eva@example.dk\"}}");
+    t.expect("the email is trimmed and in lower case", signedIn.body, "{\"result\":{\"email\":\"eva@example.dk\",\"name\":\"Eva Test\"}}");
     cookie := signedIn.header("Set-Cookie");
     t.check("the cookie is HttpOnly", cookie.indexOf("HttpOnly") >= 0);
     t.check("the cookie isn't sent from other sites", cookie.indexOf("SameSite=Strict") >= 0);

@@ -31,6 +31,7 @@ AttemptMinutes :: 15;
 // A user as the website sees it
 UserView :: struct {
     email: string;
+    name:  string;   // Of the Computicket profile. Empty until the first sign-in that gives it
 }
 
 // Signs in with the email and PIN of a Computicket profile, and sets the session cookie. The first time makes the user
@@ -54,21 +55,24 @@ signIn :: (session: *Session, email: string, pin: string) -> UserView {
         throw web.forbidden("For mange forsøg. Prøv igen om % minutter", AttemptMinutes);
     }
 
+    name := "";
     if !session.service.settings.developmentSignIn {
         session.service.log.info("Computicket: signing in");
-        accepted, err := computicket.signIn(&session.service.settings.computicket, wanted, pin);
+        profile, accepted, err := computicket.signIn(&session.service.settings.computicket, wanted, pin);
         if err != null { throw err; }
         if !accepted { throw web.unauthorized("E-mail eller pinkode er forkert"); }
+        name = profile.name.trim();
     }
     for a in db.signInAttempts.where(a => a.email == wanted).all() { db.signInAttempts.delete(a.id); }
     user := db.users.where(u => u.email == wanted).first();
     if user == null {
         user = db.users.create();
         user.email = wanted;
-        db.saveChanges();
     }
+    if name != "" { user.name = name; }
+    db.saveChanges();
     startSession(session, user.id);
-    return UserView{email: wanted};
+    return UserView{email: wanted, name: user.name};
 }
 
 // Where the request comes from: Caddy says it in X-Forwarded-For, and doesn't pass on what the browser wrote there
@@ -83,7 +87,7 @@ addressOf :: (session: *Session) -> string {
 // The signed-in user
 @rpc
 getMe :: (session: *Session) -> UserView {
-    return UserView{email: session.user.email};
+    return UserView{email: session.user.email, name: session.user.name};
 }
 
 // The session ends and the cookie is removed

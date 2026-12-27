@@ -44,7 +44,7 @@ error :: method (log: *Log, format: string, args: ...any) {
     log.write("ERROR", sprint(format, ...args));
 }
 
-// The line with the time and the level, e.g 2026-12-13 17:32:21.340 INFO  POST /rpc/createWish. A text of
+// The line with the time and the level, e.g 2026-12-13 17:32:21.340 INFO  POST /rpc/saveWatch. A text of
 // more lines, e.g a trace, is indented under it
 write :: method (log: *Log, level: string, text: string) {
     now := time.local();

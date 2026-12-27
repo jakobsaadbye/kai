@@ -4,10 +4,9 @@ namespace tests;
 // and the checks. A test is a function with @test in a file of tests/, e.g
 //
 //     @test
-//     deleteWish :: (t: *Test) {
-//         made := wishes.createWish(t.user(), "2999-01-14", "16:00", "20:00");
-//         wishes.deleteWish(t.user(), made.id);
-//         t.expect("it is gone", wishes.getWishes(t.user()).count, 0);
+//     saveWatch :: (t: *Test) {
+//         watches.saveWatch(t.user(), "2999-01-14", ["16:40"]);
+//         t.expect("it is there", watches.getWatches(t.user()).count, 1);
 //     }
 //
 // It calls the handlers of src/ as the website would, in a session of a user (t.user(), t.as(email)), or the API over
@@ -51,7 +50,7 @@ Test :: struct {
 
 // ---- Checks ----
 
-// The value is the one expected, as text, e.g t.expect("the day", wish.day, "2999-01-14")
+// The value is the one expected, as text, e.g t.expect("the day", watch.day, "2999-01-14")
 expect :: method <T>(t: *Test, what: string, actual: T, expected: T) {
     t.checks += 1;
     got := sprint("%", actual);
@@ -107,7 +106,7 @@ Value :: struct {
     value: ?string;
 }
 
-// The first column of the first row of the SQL, as text, e.g t.value("SELECT count(*) FROM wishes")
+// The first column of the first row of the SQL, as text, e.g t.value("SELECT count(*) FROM watches")
 value :: method (t: *Test, sql: string, args: ...any) -> string {
     rows := t.sql.query<Value>(sprint("SELECT (%)::text AS value", sql), ...args);
     if rows.count == 0 { return ""; }

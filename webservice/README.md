@@ -15,7 +15,7 @@ It needs gcc, libpq-dev, libssl-dev and Postgres 16, e.g
 scripts/roll.sh          # makes the local database, empty. Run it again to start over
 scripts/build.sh run     # builds, applies the migrations, and serves http://localhost:3000
 scripts/test.sh          # builds and runs the tests, each on a database of its own
-scripts/test.sh wish     # only the tests whose name has "wish" in it
+scripts/test.sh watch    # only the tests whose name has "watch" in it
 
 scripts/generate.sh      # after adding a migration: applies it, and writes src/db/ from the tables
 scripts/generateApi.sh   # after changing a handler: writes ../website/src/app/api/generated/
@@ -48,8 +48,8 @@ A PIN is 4 digits, so after 5 failed tries of an email within 15 minutes, or 20 
 
 ## The monitoring
 
-A thread asks Computicket for the times of KAI every 30 seconds, but only while a wish is waiting, and less often while
-it fails. A time that opens within a wish is mailed once, and again if it is taken and opens later (`src/monitoring`).
+A thread asks Computicket for the times of KAI every 30 seconds, and every 5 minutes while nobody watches one, and
+less often while it fails. A watched time that opens is mailed once, and again if it is taken and opens later (`src/monitoring`).
 `GET /health` tells whether it works. Computicket's `robots.txt` asks robots to stay away, so ask them before running it
 for good.
 

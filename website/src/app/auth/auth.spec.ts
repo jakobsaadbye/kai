@@ -49,13 +49,13 @@ describe('Signing in', () => {
     const { api, http, router } = setup();
     const done = router.navigateByUrl('/');
     await settle();
-    http.expectOne('/rpc/getMe').flush({ result: { email: 'ejer@example.dk' } });
+    http.expectOne('/rpc/getMe').flush({ result: { email: 'eva@example.dk', name: 'Eva' } });
     await done;
     expect(router.url).toBe('/');
 
-    const wishes = firstValueFrom(api.getWishes()).catch((err: unknown) => failureText(err));
-    http.expectOne('/rpc/getWishes').flush(UNAUTHORIZED, { status: 401, statusText: '' });
-    expect(await wishes).toBe('Du er ikke logget ind');
+    const watches = firstValueFrom(api.getWatches()).catch((err: unknown) => failureText(err));
+    http.expectOne('/rpc/getWatches').flush(UNAUTHORIZED, { status: 401, statusText: '' });
+    expect(await watches).toBe('Du er ikke logget ind');
     await settle();
     expect(router.url).toBe('/login');
   });
@@ -64,10 +64,10 @@ describe('Signing in', () => {
 describe('failureText', () => {
   it('keeps the details of a failure in the service from the user', async () => {
     const { api, http } = setup();
-    const wishes = firstValueFrom(api.getWishes()).catch((err: unknown) => failureText(err));
+    const watches = firstValueFrom(api.getWatches()).catch((err: unknown) => failureText(err));
     http
-      .expectOne('/rpc/getWishes')
+      .expectOne('/rpc/getWatches')
       .flush({ error: { tag: 'x', message: 'sql' } }, { status: 500, statusText: '' });
-    expect(await wishes).toContain('Prøv igen om lidt');
+    expect(await watches).toContain('Prøv igen om lidt');
   });
 });

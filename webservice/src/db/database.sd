@@ -4,7 +4,7 @@ namespace database;
 import dbms;
 use entities;
 
-// Files: entity/freeTime.sd, entity/session.sd, entity/signInAttempt.sd, entity/user.sd, entity/wish.sd, database.sd
+// Files: entity/freeTime.sd, entity/kaiTime.sd, entity/session.sd, entity/signInAttempt.sd, entity/user.sd, entity/watch.sd, database.sd
 
 // The tables of the schema public, and the changes to them, which saveChanges writes in one transaction, e.g
 //
@@ -16,10 +16,11 @@ Database :: struct {
     @embed context: *dbms.Context;
 
     freeTimes:      FreeTimesTable;
+    kaiTimes:       KaiTimesTable;
     sessions:       SessionsTable;
     signInAttempts: SignInAttemptsTable;
     users:          UsersTable;
-    wishes:         WishesTable;
+    watches:        WatchesTable;
 }
 
 // The tables on the connection
@@ -27,33 +28,40 @@ open :: (conn: *dbms.Connection) -> Database {
     tables: Database;
     tables.context = dbms.newContext(conn);
     tables.freeTimes.table      = dbms.keyedTable<FreeTime, i64>(tables.context, "free_times", "id");
+    tables.kaiTimes.table       = dbms.keyedTable<KaiTime, i64>(tables.context, "kai_times", "id");
     tables.sessions.table       = dbms.keyedTable<UserSession, string>(tables.context, "sessions", "token_hash");
     tables.signInAttempts.table = dbms.keyedTable<SignInAttempt, i64>(tables.context, "sign_in_attempts", "id");
     tables.users.table          = dbms.keyedTable<User, i64>(tables.context, "users", "id");
-    tables.wishes.table         = dbms.keyedTable<Wish, i64>(tables.context, "wishes", "id");
+    tables.watches.table        = dbms.keyedTable<Watch, i64>(tables.context, "watches", "id");
     tables.freeTimes.generated = ["id"];
     tables.freeTimes.defaulted = ["found_at"];
     tables.signInAttempts.generated = ["id"];
     tables.signInAttempts.defaulted = ["created_at"];
     tables.users.generated = ["id"];
     tables.users.defaulted = ["created_at"];
-    tables.wishes.generated = ["id"];
-    tables.wishes.defaulted = ["created_at"];
-    tables.freeTimes.relations = [dbms.Relation{name: "wish", column: "wish_id", table: "wishes", references: "id"}];
+    tables.watches.generated = ["id"];
+    tables.watches.defaulted = ["created_at"];
+    tables.freeTimes.relations = [dbms.Relation{name: "watch", column: "watch_id", table: "watches", references: "id"}];
     tables.sessions.relations = [dbms.Relation{name: "user", column: "user_id", table: "users", references: "id"}];
-    tables.users.relations = [dbms.Relation{name: "sessions", column: "user_id", table: "sessions", references: "id", many: true}, dbms.Relation{name: "wishes", column: "user_id", table: "wishes", references: "id", many: true}];
-    tables.wishes.relations = [dbms.Relation{name: "freeTimes", column: "wish_id", table: "free_times", references: "id", many: true}, dbms.Relation{name: "user", column: "user_id", table: "users", references: "id"}];
+    tables.users.relations = [dbms.Relation{name: "sessions", column: "user_id", table: "sessions", references: "id", many: true}, dbms.Relation{name: "watches", column: "user_id", table: "watches", references: "id", many: true}];
+    tables.watches.relations = [dbms.Relation{name: "freeTimes", column: "watch_id", table: "free_times", references: "id", many: true}, dbms.Relation{name: "user", column: "user_id", table: "users", references: "id"}];
     tables.context.register(tables.freeTimes.tableInfo());
+    tables.context.register(tables.kaiTimes.tableInfo());
     tables.context.register(tables.sessions.tableInfo());
     tables.context.register(tables.signInAttempts.tableInfo());
     tables.context.register(tables.users.tableInfo());
-    tables.context.register(tables.wishes.tableInfo());
+    tables.context.register(tables.watches.tableInfo());
     return tables;
 }
 
 // The rows of free_times: all, get, count, and create, update and delete of dbms.KeyedTable
 FreeTimesTable :: struct {
     @embed table: dbms.KeyedTable<FreeTime, i64>;
+}
+
+// The rows of kai_times: all, get, count, and create, update and delete of dbms.KeyedTable
+KaiTimesTable :: struct {
+    @embed table: dbms.KeyedTable<KaiTime, i64>;
 }
 
 // The rows of sessions: all, get, count, and create, update and delete of dbms.KeyedTable
@@ -71,7 +79,7 @@ UsersTable :: struct {
     @embed table: dbms.KeyedTable<User, i64>;
 }
 
-// The rows of wishes: all, get, count, and create, update and delete of dbms.KeyedTable
-WishesTable :: struct {
-    @embed table: dbms.KeyedTable<Wish, i64>;
+// The rows of watches: all, get, count, and create, update and delete of dbms.KeyedTable
+WatchesTable :: struct {
+    @embed table: dbms.KeyedTable<Watch, i64>;
 }

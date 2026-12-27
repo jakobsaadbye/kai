@@ -3,8 +3,9 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
+import { TimesView } from './times-view';
 import { UserView } from './user-view';
-import { WishView } from './wish-view';
+import { WatchView } from './watch-view';
 
 /** Every handler of the service: the functions with @rpc of its features. */
 @Injectable()
@@ -14,10 +15,12 @@ export abstract class Api {
   abstract signIn(params: { email: string; pin: string }): Observable<UserView>;
   abstract signOut(): Observable<void>;
 
-  // wishes
-  abstract createWish(params: { day: string; fromTime: string; toTime: string }): Observable<WishView>;
-  abstract deleteWish(params: { id: number }): Observable<void>;
-  abstract getWishes(): Observable<WishView[]>;
+  // times
+  abstract getTimes(): Observable<TimesView>;
+
+  // watches
+  abstract getWatches(): Observable<WatchView[]>;
+  abstract saveWatch(params: { day: string; startTimes: string[] }): Observable<void>;
 }
 
 /** The service at POST /rpc/<name>, with {"method": name, "params": {...}}, which answers {"result": ...}. */
@@ -41,13 +44,14 @@ export class HttpApi extends Api {
     return this.call('signOut');
   }
 
-  createWish(params: { day: string; fromTime: string; toTime: string }): Observable<WishView> {
-    return this.call('createWish', params);
+  getTimes(): Observable<TimesView> {
+    return this.call('getTimes');
   }
-  deleteWish(params: { id: number }): Observable<void> {
-    return this.call('deleteWish', params);
+
+  getWatches(): Observable<WatchView[]> {
+    return this.call('getWatches');
   }
-  getWishes(): Observable<WishView[]> {
-    return this.call('getWishes');
+  saveWatch(params: { day: string; startTimes: string[] }): Observable<void> {
+    return this.call('saveWatch', params);
   }
 }

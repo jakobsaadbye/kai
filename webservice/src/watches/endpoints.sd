@@ -1,0 +1,86 @@
+namespace watches;
+
+// The watch list of the user: the times of a day they would like to visit KAI Wellness. The day can be one that KAI
+// hasn't opened for booking yet
+
+import web;
+import time;
+import app;
+import app.Session;
+import app.rpc;
+import app.Api;
+import app.routes;
+use entities;
+use fmt;
+
+// The handlers of watches, by the kind of session they run in
+@routes
+addRoutes :: (api: *Api) {
+    api.add(.member, getWatches);
+    api.add(.member, saveWatch);
+}
+
+// More times than KAI has in a day
+@private MaxTimes :: 20;
+
+// A day of the watch list as the website sees it, in the time of Copenhagen
+WatchView :: struct {
+    day:        string;       // e.g 2027-01-14
+    startTimes: [..]string;   // The times that are watched, e.g 16:40
+    freeTimes:  [..]string;   // The times that are free now
+}
+
+// The watch list of the user from today on, the first day first
+@rpc
+getWatches :: (session: *Session) -> [..]WatchView {
+    userId := session.user.id;
+    today, _ := time.parse(app.copenhagenNow(session.conn).slice(0, 10));
+    views: [..]WatchView;
+    for *w in session.db.watches.where(w => w.userId == userId && !w.day.before(today)).orderBy(w => w.day).orderBy(w => w.startTime).all() {
+        day := w.day.format(time.DateOnly);
+        if views.count == 0 || views[views.count - 1].day != day { views.add(WatchView{day: day}); }
+        view := views.indexRef(views.count - 1);
+        view.startTimes.add(w.startTime.slice(0, 5));
+        for f in w.freeTimes().where(f => f.goneAt == null).all() {
+            free := f.startTime.slice(0, 5);
+            if view.freeTimes.indexOf(free) < 0 { view.freeTimes.add(free); }
+        }
+    }
+    return views;
+}
+
+// Watches these times of the day, and no others of it. None takes the day off the list
+@rpc
+saveWatch :: (session: *Session, day: string, startTimes: [..]string) {
+    date, isDate := time.parse(day);
+    if !isDate || date.format(time.DateOnly) != day { throw web.badRequest("Vælg en gyldig dato"); }
+    if startTimes.count > MaxTimes { throw web.badRequest("Vælg færre tider"); }
+    for t in startTimes { if !isClock(t) { throw web.badRequest("Vælg gyldige tider"); } }
+
+    // Those that are kept stay as they are, so a free time isn't mailed again
+    userId := session.user.id;
+    kept: [..]string;
+    for w in session.db.watches.where(w => w.userId == userId && w.day == date).all() {
+        start := w.startTime.slice(0, 5);
+        if startTimes.indexOf(start) >= 0 { kept.add(start); } else { session.db.watches.delete(w.id); }
+    }
+    now := app.copenhagenNow(session.conn);
+    for t in startTimes {
+        if kept.indexOf(t) >= 0 { continue; }
+        if sprint("% %", day, t) <= now { throw web.badRequest("Tidspunktet er allerede passeret"); }
+        kept.add(t);
+        watch := session.db.watches.create();
+        watch.userId    = userId;
+        watch.day       = date;
+        watch.startTime = t;
+    }
+    session.db.saveChanges();
+}
+
+// If the text is a time of the day, 00:00 to 23:59
+@private
+isClock :: (text: string) -> bool {
+    if text.len != 5 || text[2] != ':' { return false; }
+    for i in [0, 1, 3, 4] { if text[i] < '0' || text[i] > '9' { return false; } }
+    return text < "24:00" && text[3] < '6';
+}

@@ -22,6 +22,7 @@ Monitor :: struct {
     stop:          bool;             // The threads end, e.g when a test is done with the service
     threads:       [..]thread.Thread;
     checkingSince: ?time.Time;       // While a check runs
+    readAt:        ?time.Time;       // When the times were last read. Only the thread that checks uses it
     failures:      int;              // The checks that failed since the last one that didn't
     mailFailed:    bool;             // A mail of the last check couldn't be sent
 }

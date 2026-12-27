@@ -35,6 +35,6 @@ textOf :: (times: [..]FreeTimeText, bookingUrl: string) -> string {
         text.add("- % kl. %-% (% %)\n", dayText(t.day), t.startTime, t.endTime, t.freeSpots, spots);
     }
     text.add("\nBook på %\nSkynd dig, pladserne bliver hurtigt taget.\n\n", bookingUrl);
-    text.add("Hilsen Kai+\nDu får mailen, fordi du har ønsket tiden på Kai+, som er en uofficiel side.\n");
+    text.add("Hilsen Kai+\nDu får mailen, fordi tiden er på din overvågningsliste på Kai+, som er en uofficiel side.\n");
     return text.toString();
 }

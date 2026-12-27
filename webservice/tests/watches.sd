@@ -1,0 +1,51 @@
+namespace tests;
+
+// The watch list: which times of a day are taken, and who sees them
+
+import web;
+import watches;
+use fmt;
+
+@test
+saveWatch :: (t: *Test) {
+    watches.saveWatch(t.user(), "2999-01-14", ["19:00", "16:40", "16:40"]);
+    watches.saveWatch(t.user(), "2998-12-31", ["07:00"]);
+    mine := watches.getWatches(t.user());
+    t.expect("the first day first", mine[0].day, "2998-12-31");
+    t.check("its times in order, once", mine[1].startTimes.count == 2 && mine[1].startTimes[0] == "16:40");
+    kept := t.value("SELECT id FROM watches WHERE start_time = '16:40'");
+    watches.saveWatch(t.user(), "2999-01-14", ["07:00", "16:40"]);
+    mine = watches.getWatches(t.user());
+    t.check("saving again replaces those of the day", mine[1].startTimes.count == 2 && mine[1].startTimes[0] == "07:00");
+    t.expect("one that is kept is the same", t.value("SELECT id FROM watches WHERE start_time = '16:40'"), kept);
+
+    none: [..]string;
+    watches.saveWatch(t.user(), "2999-01-14", none);
+    t.expect("no times takes the day off", watches.getWatches(t.user()).count, 1);
+}
+
+@test
+saveWatchChecks :: (t: *Test) {
+    t.fails("a day that isn't there", web.BadRequest, () { watches.saveWatch(t.user(), "2999-02-30", ["16:40"]); });
+    t.fails("a day with a time", web.BadRequest, () { watches.saveWatch(t.user(), "2999-01-14T10:00:00Z", ["16:40"]); });
+    t.fails("no day", web.BadRequest, () { watches.saveWatch(t.user(), "", ["16:40"]); });
+    t.fails("a day that is over", web.BadRequest, () { watches.saveWatch(t.user(), "2020-01-14", ["16:40"]); });
+    t.fails("a time that isn't there", web.BadRequest, () { watches.saveWatch(t.user(), "2999-01-14", ["24:00"]); });
+    t.fails("a minute that isn't there", web.BadRequest, () { watches.saveWatch(t.user(), "2999-01-14", ["07:00", "16:60"]); });
+    t.expect("nothing is saved", t.value("SELECT count(*) FROM watches"), "0");
+}
+
+@test
+watchesOfOthers :: (t: *Test) {
+    t.exec("INSERT INTO users (email) VALUES ('bo@example.dk')");
+    watches.saveWatch(t.user(), "2999-01-14", ["16:40"]);
+    t.expect("another user doesn't see it", watches.getWatches(t.as("bo@example.dk")).count, 0);
+    watches.saveWatch(t.as("bo@example.dk"), "2999-01-14", ["07:00"]);
+    t.expect("or change it", watches.getWatches(t.user())[0].startTimes[0], "16:40");
+}
+
+@test
+pastWatches :: (t: *Test) {
+    t.exec("INSERT INTO watches (user_id, day, start_time) VALUES (1, '2020-01-14', '16:40'), (1, '2999-01-14', '16:40')");
+    t.expect("only from today on", watches.getWatches(t.user()).count, 1);
+}

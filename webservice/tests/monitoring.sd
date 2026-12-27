@@ -1,10 +1,11 @@
 namespace tests;
 
-// Finding free times for the wishes, and mailing them. A test makes the checks itself, so it doesn't wait for the thread
+// Finding free times for the watches, and mailing them. A test makes the checks itself, so it doesn't wait for the thread
 
 import os;
 import app;
-import wishes;
+import watches;
+import times;
 import monitoring;
 import thread;
 use fmt;
@@ -33,11 +34,11 @@ mailCount :: method (t: *Test) -> int {
 
 @test
 freeTimeIsMailed :: (t: *Test) {
-    wishes.createWish(t.user(), "2999-01-14", "16:00", "20:00");
+    watches.saveWatch(t.user(), "2999-01-14", ["16:40", "19:00"]);
     t.slots(interval(1, "2999-01-14T16:40:00", "2999-01-14T18:40:00", 0));
     monitoring.check(t.service);
     t.expect("nothing while it is full", t.written("mails.txt"), "");
-    t.expect("the wish waits", wishes.getWishes(t.user())[0].freeTimes.count, 0);
+    t.expect("the watch waits", watches.getWatches(t.user())[0].freeTimes.count, 0);
 
     t.slots(interval(1, "2999-01-14T16:40:00", "2999-01-14T18:40:00", 2));
     monitoring.check(t.service);
@@ -45,16 +46,16 @@ freeTimeIsMailed :: (t: *Test) {
     t.check("it goes to the user", mail.indexOf("\"to\":[\"eva@example.dk\"]") >= 0);
     t.check("the subject has the time", mail.indexOf("Ledig tid i KAI Wellness mandag d. 14. januar kl. 16:40") >= 0);
     t.check("the text has the spots", mail.indexOf("mandag d. 14. januar kl. 16:40-18:40 (2 pladser)") >= 0);
-    t.check("and where to book", mail.indexOf("https://computicket.dk/kbhswc") >= 0);
-    t.expect("the wish shows it", wishes.getWishes(t.user())[0].freeTimes[0], "16:40");
+    t.check("and where to book", mail.indexOf("https://computicket.dk/kbhswc/booking?organizers=103829") >= 0);
+    t.expect("the watch shows it", watches.getWatches(t.user())[0].freeTimes[0], "16:40");
 
     monitoring.check(t.service);
     t.expect("it is mailed once", t.mailCount(), 1);
 }
 
 @test
-onlyWhatFitsTheWish :: (t: *Test) {
-    wishes.createWish(t.user(), "2999-01-14", "09:30", "16:40");
+onlyWhatIsWatched :: (t: *Test) {
+    watches.saveWatch(t.user(), "2999-01-14", ["09:30", "16:40"]);
     all := newStringBuilder();
     all.add("%,", interval(1, "2999-01-14T07:00:00", "2999-01-14T09:00:00", 1));
     all.add("%,", interval(2, "2999-01-14T09:30:00", "2999-01-14T11:30:00", 1));
@@ -63,23 +64,23 @@ onlyWhatFitsTheWish :: (t: *Test) {
     all.add("%", interval(5, "2999-01-15T09:30:00", "2999-01-15T11:30:00", 1));
     t.slots(all.toString());
     monitoring.check(t.service);
-    t.expect("from and to are within the wish", t.value("SELECT string_agg(slot_id::text, ' ' ORDER BY slot_id) FROM free_times"), "2 3");
+    t.expect("no other times or days", t.value("SELECT string_agg(slot_id::text, ' ' ORDER BY slot_id) FROM free_times"), "2 3");
     t.check("one mail with both", t.mailCount() == 1 && t.written("mails.txt").indexOf("2 ledige tider i KAI Wellness") >= 0);
 }
 
 @test
 takenAndOpenAgain :: (t: *Test) {
-    wishes.createWish(t.user(), "2999-01-14", "16:00", "20:00");
+    watches.saveWatch(t.user(), "2999-01-14", ["16:40", "19:00"]);
     free := interval(1, "2999-01-14T16:40:00", "2999-01-14T18:40:00", 1);
     t.slots(free);
     monitoring.check(t.service);
     t.slots(interval(1, "2999-01-14T16:40:00", "2999-01-14T18:40:00", 0));
     monitoring.check(t.service);
-    t.expect("the wish waits again", wishes.getWishes(t.user())[0].freeTimes.count, 0);
+    t.expect("the watch waits again", watches.getWatches(t.user())[0].freeTimes.count, 0);
     t.slots(free);
     monitoring.check(t.service);
     t.expect("not mailed again at once", t.mailCount(), 1);
-    t.expect("but the wish shows it", wishes.getWishes(t.user())[0].freeTimes.count, 1);
+    t.expect("but the watch shows it", watches.getWatches(t.user())[0].freeTimes.count, 1);
     t.exec("UPDATE free_times SET mailed_at = mailed_at - interval '11 minutes'");
     monitoring.check(t.service);
     t.expect("mailed when it is still free later", t.mailCount(), 2);
@@ -87,8 +88,7 @@ takenAndOpenAgain :: (t: *Test) {
 
 @test
 mailTriedAgain :: (t: *Test) {
-    wishes.createWish(t.user(), "2999-01-14", "16:00", "20:00");
-    wishes.createWish(t.user(), "2999-01-14", "16:00", "18:00");
+    watches.saveWatch(t.user(), "2999-01-14", ["16:40", "19:00"]);
     t.slots(interval(1, "2999-01-14T16:40:00", "2999-01-14T18:40:00", 1));
     down := sprint("%/mailDown", t.folder) as os.Path;
     os.writeFile(down, "");
@@ -99,24 +99,64 @@ mailTriedAgain :: (t: *Test) {
     monitoring.check(t.service);
     t.expect("sent by the next check", t.mailCount(), 1);
     t.check("and all is well", c.request("GET", "/health").body.indexOf("failing") < 0);
-    t.check("a time that two wishes want is there once", t.written("mails.txt").indexOf("Ledig tid i") >= 0);
+}
+
+@test
+aMovedTimeIsWatched :: (t: *Test) {
+    watches.saveWatch(t.user(), "2999-01-14", ["07:00", "09:30"]);
+    watches.saveWatch(t.user(), "2999-01-15", ["09:30"]);
+    all := newStringBuilder();
+    all.add("%,", interval(1, "2999-01-14T09:00:00", "2999-01-14T11:00:00", 1));
+    all.add("%,", interval(2, "2999-01-15T09:00:00", "2999-01-15T11:00:00", 1));
+    all.add("%", interval(3, "2999-01-15T09:30:00", "2999-01-15T11:30:00", 0));
+    t.slots(all.toString());
+    monitoring.check(t.service);
+    mine := watches.getWatches(t.user());
+    t.expect("09:00 is the 09:30 of a day without it", mine[0].freeTimes.count, 1);
+    t.expect("told as it is", mine[0].freeTimes[0], "09:00");
+    t.expect("but not of a day that has both", mine[1].freeTimes.count, 0);
+}
+
+@test
+timesOfKai :: (t: *Test) {
+    all := newStringBuilder();
+    all.add("%,", interval(3, "2999-01-15T07:00:00", "2999-01-15T09:00:00", 2));
+    all.add("%,", interval(2, "2999-01-14T16:40:00", "2999-01-14T18:40:00", 0));
+    all.add("%,", interval(4, "2020-01-14T16:40:00", "2020-01-14T18:40:00", 1));
+    all.add("%", interval(1, "2999-01-14T07:00:00", "2999-01-14T09:00:00", 0));
+    t.slots(all.toString());
+    monitoring.check(t.service);
+    view := times.getTimes(t.user());
+    t.expect("the days to come", view.open.count, 2);
+    t.expect("in order", view.open[0].times[0].startTime, "07:00");
+    t.expect("also those that are full", view.open[0].times.count, 2);
+    t.expect("the free spots", view.open[1].times[0].freeSpots, 2);
+    t.expect("the usual times", view.usual.count, 5);
+
+    t.slots(interval(3, "2999-01-15T07:00:00", "2999-01-15T09:00:00", 1));
+    t.service.monitor.readAt = null;
+    monitoring.check(t.service);
+    view = times.getTimes(t.user());
+    t.check("what is gone is gone", view.open.count == 1 && view.open[0].times[0].freeSpots == 1);
 }
 
 @test
 computicketLeftAlone :: (t: *Test) {
     t.slots(interval(1, "2999-01-14T16:40:00", "2999-01-14T18:40:00", 1));
     monitoring.check(t.service);
-    t.exec("INSERT INTO wishes (user_id, day, from_time, to_time) VALUES (1, '2020-01-14', '10:00', '12:00')");
+    t.exec("INSERT INTO watches (user_id, day, start_time) VALUES (1, '2020-01-14', '10:00')");
     monitoring.check(t.service);
-    t.expect("not asked without a wish that waits", t.written("asked.txt"), "");
-    wishes.createWish(t.user(), "2999-01-14", "16:00", "20:00");
+    t.expect("asked now and then while nobody watches", t.written("asked.txt"), "x");
+    watches.saveWatch(t.user(), "2999-01-14", ["16:40"]);
+    monitoring.check(t.service);
+    t.expect("and each time when somebody does", t.written("asked.txt"), "xx");
     os.writeFile(sprint("%/arrangements.json", t.folder) as os.Path, "{\"data\":[]}");
     t.fails("without KAI it is an error, not no free times", app.Unavailable, () { monitoring.check(t.service); });
 }
 
 @test
 monitoringThread :: (t: *Test) {
-    wishes.createWish(t.user(), "2999-01-14", "16:00", "20:00");
+    watches.saveWatch(t.user(), "2999-01-14", ["16:40", "19:00"]);
     t.slots(interval(1, "2999-01-14T16:40:00", "2999-01-14T18:40:00", 1));
     monitoring.startMonitoring(t.service);
     for i in 0..50 { if t.mailCount() > 0 { break; } thread.sleep(100); }

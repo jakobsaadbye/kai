@@ -16,17 +16,39 @@ Credentials :: struct {
     password:   string;
 }
 
-// Whether Computicket accepts the email and PIN of a profile. An app.Unavailable error when it doesn't answer as it should
-signIn :: (settings: *config.ComputicketSettings, email: string, pin: string) -> bool, error {
+// A profile at Computicket, with only what is read of it
+Profile :: struct {
+    name: string;
+}
+
+// The answer to a sign-in
+@private
+SignedIn :: struct {
+    data: SignedInData;
+}
+
+@private
+SignedInData :: struct {
+    user: Profile;
+}
+
+// The profile with the email and PIN, and whether Computicket accepts them. An app.Unavailable error when it doesn't
+// answer as it should
+signIn :: (settings: *config.ComputicketSettings, email: string, pin: string) -> Profile, bool, error {
+    none: Profile;
     headers := [http.Header{"SiteId", settings.siteId}, http.Header{"Content-Type", "application/json"}];
     body := json.encode(Credentials{identifier: email, password: pin});
     response, err := http.request("POST", sprint("%/auth/authenticate", settings.url), headers, body);
-    if err != null { return false, errors.make("Computicket svarer ikke lige nu. Prøv igen senere", kind: app.Unavailable, cause: err); }
+    if err != null { return none, false, errors.make("Computicket svarer ikke lige nu. Prøv igen senere", kind: app.Unavailable, cause: err); }
     defer response.free();
-    if response.status == 200 { return true, null; }
+    if response.status == 200 {
+        signedIn, err2 := json.decode<SignedIn>(response.body.copy());
+        if err2 != null { return none, true, null; }   // The name is only for show
+        return signedIn.data.user, true, null;
+    }
     // It answers 404 {"message":"NotFound"} when no profile has the email and PIN
-    if response.status == 400 || response.status == 401 || response.status == 404 { return false, null; }
-    return false, errors.make("Computicket svarer ikke lige nu (status %). Prøv igen senere", response.status, kind: app.Unavailable);
+    if response.status == 400 || response.status == 401 || response.status == 404 { return none, false, null; }
+    return none, false, errors.make("Computicket svarer ikke lige nu (status %). Prøv igen senere", response.status, kind: app.Unavailable);
 }
 
 // A time to visit KAI Wellness, where KAI is

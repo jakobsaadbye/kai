@@ -2,4 +2,5 @@
 
 export interface UserView {
   email: string;
+  name: string;
 }

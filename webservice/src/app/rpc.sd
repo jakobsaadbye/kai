@@ -6,7 +6,7 @@ namespace app;
 //
 //     @routes
 //     routes :: (api: *Api) {
-//         api.add(.member, getWishes);
+//         api.add(.member, getWatches);
 //     }
 
 import web;

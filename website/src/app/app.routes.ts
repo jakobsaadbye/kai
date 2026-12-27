@@ -7,9 +7,9 @@ export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    title: 'Dine ønsker · Kai+',
+    title: 'Din overvågningsliste · Kai+',
     canActivate: [signedIn],
-    loadComponent: () => import('./pages/wishes/wishes').then((m) => m.Wishes),
+    loadComponent: () => import('./pages/watches/watches').then((m) => m.Watches),
   },
   { path: '**', redirectTo: '' },
 ];

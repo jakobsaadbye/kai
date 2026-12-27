@@ -1,0 +1,141 @@
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 16px 24px;
+  border-bottom: 1px solid #dcdcdc;
+}
+
+.user {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar button {
+  flex-shrink: 0;
+}
+
+.days,
+.slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+  margin: 16px 0 0;
+}
+
+// A day or a time that can be chosen
+.choice {
+  position: relative;
+  padding: 8px 12px;
+  border: 1px solid #747474;
+  border-radius: 6px;
+  background: #fff;
+  color: #1a1a1a;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  // Over the whole label, so it is what is pressed and focused
+  input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  &:hover {
+    border-color: #0b2a63;
+  }
+
+  &:focus-visible,
+  &:has(input:focus-visible) {
+    outline: 3px solid #0b2a63;
+    outline-offset: 2px;
+  }
+
+  &[aria-pressed='true'],
+  &:has(input:checked) {
+    border-color: #0b2a63;
+    background: #0b2a63;
+    color: #fff;
+
+    span {
+      color: #fff;
+    }
+  }
+}
+
+.times {
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    padding: 0;
+    font-weight: 600;
+  }
+
+  p {
+    margin: 4px 0 8px;
+  }
+}
+
+.watches {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 0;
+    padding: 16px 0;
+    border-top: 1px solid #dcdcdc;
+  }
+
+  .waiting {
+    color: #6b6b6b;
+  }
+}
+
+.actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 16px;
+}
+
+.choice,
+.watches {
+  strong,
+  span {
+    display: block;
+  }
+
+  span {
+    color: #595959;
+  }
+
+  .free {
+    color: #1a6b2f;
+    font-weight: 600;
+  }
+}
+
+legend,
+strong {
+  &::first-letter {
+    text-transform: uppercase;
+  }
+}

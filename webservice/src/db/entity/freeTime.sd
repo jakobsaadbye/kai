@@ -6,7 +6,7 @@ import time;
 
 FreeTime :: struct {
     id:        i64;
-    wishId:    i64;
+    watchId:   i64;
     slotId:    i64;
     startTime: string;     // time without time zone
     endTime:   string;     // time without time zone
@@ -17,8 +17,8 @@ FreeTime :: struct {
 
     @Hidden dbLink: dbms.Link;
 
-    // free_times_wish_id_fkey
-    wish :: () -> (*Wish, error) {
-        return dbms.related<Wish>(self.dbLink, "wishes", "id", self.wishId);
+    // free_times_watch_id_fkey
+    watch :: () -> (*Watch, error) {
+        return dbms.related<Watch>(self.dbLink, "watches", "id", self.watchId);
     }
 }

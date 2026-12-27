@@ -1,10 +1,10 @@
 namespace monitoring;
 
-// Looks for free times in KAI Wellness, and mails the users who wished for them.
+// Looks for free times in KAI Wellness, keeps them for the website, and mails the users who watch them.
 //
-//   - A thread of its own checks every [monitoring] seconds. Computicket is asked once a check, however many wishes
-//     there are, and not at all when no wish is waiting. While it fails it is asked less often.
-//   - A time that opens within a wish is kept in free_times, so it is mailed once. When it is taken it gets a gone_at,
+//   - A thread of its own checks every [monitoring] seconds. Computicket is asked once a check, however many watches
+//     there are, and only every IdleMinutes while there are none. While it fails it is asked less often.
+//   - A watched time that opens is kept in free_times, so it is mailed once. When it is taken it gets a gone_at,
 //     and is mailed again if it opens again.
 //   - std/http waits for an answer without a timeout, so a second thread ends the service when a check hangs. systemd
 //     starts it again (Restart= in deploy/production/setup.sh).
@@ -24,10 +24,17 @@ use entities;
 use fmt;
 
 // Where the user books
-BookingUrl :: "https://computicket.dk/kbhswc";
+BookingUrl :: "https://computicket.dk/kbhswc/booking?organizers=103829";
 
 // A time that comes and goes is mailed at most this often
 @private MinutesBetweenMails :: 10;
+
+// Between the times are read while nobody watches any, so the website still shows them
+@private IdleMinutes :: 5;
+
+// KAI can move a time a bit, e.g to 09:00 on New Year's Eve. The watch of a time the day doesn't have is then of those
+// that start at most this long from it
+@private NearMinutes :: 60;
 
 // A check that takes longer hangs
 @private HangingMinutes :: 3;
@@ -127,15 +134,15 @@ check :: (service: *app.Service) {
     now := app.copenhagenNow(conn);
     today, _ := time.parse(now.slice(0, 10));
 
-    waiting: [..]*Wish;
-    for *w in db.wishes.where(w => !w.day.before(today)).all() {
-        if sprint("% %", w.day.format(time.DateOnly), w.toTime.slice(0, 5)) > now { waiting.add(w); }
-    }
-    if waiting.count == 0 { return; }
+    waiting := db.watches.where(w => !w.day.before(today)).all();
+    monitor := &service.monitor;
+    if waiting.count == 0 && monitor.readAt != null && time.since(monitor.readAt.value()) < IdleMinutes * time.Minute { return; }
 
     slots, err := computicket.getSlots(&service.settings.computicket);
     if err != null { throw err; }
-    for w in waiting { keepFreeTimes(&db, w, slots, now); }
+    monitor.readAt = time.now();
+    keepTimes(&db, slots);
+    for *w in waiting { keepFreeTimes(&db, w, slots, now); }
     db.saveChanges();
     mailFailed := false;
     for *user in db.users.all() {
@@ -152,22 +159,60 @@ check :: (service: *app.Service) {
     service.monitor.mutex.unlock();
 }
 
-// The free times of the wish, as Computicket has them now
+// The times KAI has open, as Computicket has them now
 @private
-keepFreeTimes :: (db: *database.Database, wish: *Wish, slots: [..]computicket.Slot, now: string) {
-    wishId := wish.id;
-    day := wish.day.format(time.DateOnly);
-    kept := db.freeTimes.where(f => f.wishId == wishId && f.goneAt == null).all();
+keepTimes :: (db: *database.Database, slots: [..]computicket.Slot) {
+    kept := db.kaiTimes.all();
+    for *k in kept {
+        there := false;
+        for s in slots { if s.id == k.id { there = true; } }
+        if !there { db.kaiTimes.delete(k.id); }
+    }
+    for s in slots {
+        row: *KaiTime;
+        for *k in kept { if k.id == s.id { row = k; } }
+        if row == null { row = db.kaiTimes.create(); row.id = s.id; }
+        day, _ := time.parse(s.day);
+        row.day       = day;
+        row.startTime = s.startTime;
+        row.endTime   = s.endTime;
+        row.freeSpots = s.freeSpots as i32;
+    }
+}
+
+// If the slot is what the watch is of
+@private
+fits :: (watch: *Watch, slot: computicket.Slot, slots: [..]computicket.Slot) -> bool {
+    day := watch.day.format(time.DateOnly);
+    start := watch.startTime.slice(0, 5);
+    if slot.day != day { return false; }
+    if slot.startTime == start { return true; }
+    for s in slots { if s.day == day && s.startTime == start { return false; } }
+    apart := minutesOf(slot.startTime) - minutesOf(start);
+    return apart <= NearMinutes && apart >= -NearMinutes;
+}
+
+// The minutes since midnight, e.g of 16:40
+@private
+minutesOf :: (clock: string) -> int {
+    digit :: (c: u8) -> int { return c as int - '0' as int; }
+    return (digit(clock[0]) * 10 + digit(clock[1])) * 60 + digit(clock[3]) * 10 + digit(clock[4]);
+}
+
+// The free times of the watch, as Computicket has them now
+@private
+keepFreeTimes :: (db: *database.Database, watch: *Watch, slots: [..]computicket.Slot, now: string) {
+    watchId := watch.id;
+    kept := db.freeTimes.where(f => f.watchId == watchId && f.goneAt == null).all();
     free: [..]i64;
     for s in slots {
-        fits := s.day == day && s.startTime >= wish.fromTime.slice(0, 5) && s.startTime <= wish.toTime.slice(0, 5);
-        if !fits || s.freeSpots <= 0 || sprint("% %", s.day, s.startTime) <= now { continue; }
+        if s.freeSpots <= 0 || sprint("% %", s.day, s.startTime) <= now || !fits(watch, s, slots) { continue; }
         free.add(s.id);
         found := false;
         for *f in kept { if f.slotId == s.id { f.freeSpots = s.freeSpots as i32; found = true; } }
         if found { continue; }
         f := db.freeTimes.create();
-        f.wishId    = wishId;
+        f.watchId   = watchId;
         f.slotId    = s.id;
         f.startTime = s.startTime;
         f.endTime   = s.endTime;
@@ -184,14 +229,14 @@ mailUser :: (service: *app.Service, db: *database.Database, user: *User, now: st
     rows: [..]*FreeTime;
     slots: [..]i64;
     texts: [..]FreeTimeText;
-    for *w in db.wishes.where(w => w.userId == userId).orderBy(w => w.day).all() {
-        wishId := w.id;
-        for *f in db.freeTimes.where(f => f.wishId == wishId && f.goneAt == null && f.mailedAt == null).orderBy(f => f.startTime).all() {
+    for *w in db.watches.where(w => w.userId == userId).orderBy(w => w.day).orderBy(w => w.startTime).all() {
+        watchId := w.id;
+        for *f in db.freeTimes.where(f => f.watchId == watchId && f.goneAt == null && f.mailedAt == null).orderBy(f => f.startTime).all() {
             slotId := f.slotId;
             if sprint("% %", w.day.format(time.DateOnly), f.startTime.slice(0, 5)) <= now { continue; }
-            if mailedAfter(db, wishId, slotId, recently) { continue; }
+            if mailedAfter(db, watchId, slotId, recently) { continue; }
             rows.add(f);
-            if slots.indexOf(slotId) >= 0 { continue; }   // Two wishes can want the same time
+            if slots.indexOf(slotId) >= 0 { continue; }   // Two watches can be of the same time
             slots.add(slotId);
             texts.add(FreeTimeText{day: w.day, startTime: f.startTime.slice(0, 5), endTime: f.endTime.slice(0, 5), freeSpots: f.freeSpots as int});
         }
@@ -206,8 +251,8 @@ mailUser :: (service: *app.Service, db: *database.Database, user: *User, now: st
 
 // If the user was told of the time after the cutoff, when it was free before
 @private
-mailedAfter :: (db: *database.Database, wishId: i64, slotId: i64, cutoff: time.Time) -> bool {
-    for f in db.freeTimes.where(f => f.wishId == wishId && f.slotId == slotId && f.mailedAt != null).all() {
+mailedAfter :: (db: *database.Database, watchId: i64, slotId: i64, cutoff: time.Time) -> bool {
+    for f in db.freeTimes.where(f => f.watchId == watchId && f.slotId == slotId && f.mailedAt != null).all() {
         if f.mailedAt.value().after(cutoff) { return true; }
     }
     return false;

@@ -8,6 +8,7 @@ User :: struct {
     id:        i64;
     email:     string;
     createdAt: time.Time;
+    name:      string = "";
 
     @Hidden dbLink: dbms.Link;
 
@@ -16,8 +17,8 @@ User :: struct {
         return dbms.relatedRows<UserSession>(self.dbLink, "sessions").where(row => row.userId == self.id);
     }
 
-    // wishes_user_id_fkey
-    wishes :: () -> dbms.Query<Wish> {
-        return dbms.relatedRows<Wish>(self.dbLink, "wishes").where(row => row.userId == self.id);
+    // watches_user_id_fkey
+    watches :: () -> dbms.Query<Watch> {
+        return dbms.relatedRows<Watch>(self.dbLink, "watches").where(row => row.userId == self.id);
     }
 }

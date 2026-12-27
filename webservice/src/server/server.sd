@@ -14,7 +14,8 @@ import dbms;
 // The features of src/. Each one adds its handlers in the function with @routes at the top of its endpoints.sd
 import auth;
 import health;
-import wishes;
+import times;
+import watches;
 use fmt;
 
 // The service and its root router, which serves the API at /rpc and the website at /

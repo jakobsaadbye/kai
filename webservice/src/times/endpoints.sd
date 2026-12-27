@@ -1,0 +1,61 @@
+namespace times;
+
+// The times to visit KAI Wellness: those it has open for booking now, and the usual ones, for a day it hasn't opened yet
+
+import time;
+import app;
+import app.Session;
+import app.rpc;
+import app.Api;
+import app.routes;
+use entities;
+use fmt;
+
+// The handlers of times, by the kind of session they run in
+@routes
+addRoutes :: (api: *Api) {
+    api.add(.member, getTimes);
+}
+
+UsualTime :: struct {
+    startTime: string;   // e.g 16:40
+    endTime:   string;
+}
+
+// The times KAI has on most days, weekdays and weekends alike. A day can lack some, and a holiday can have others
+Usual :: [["07:00", "09:00"], ["09:30", "11:30"], ["14:20", "16:20"], ["16:40", "18:40"], ["19:00", "21:00"]];
+
+OpenTime :: struct {
+    startTime: string;
+    endTime:   string;
+    freeSpots: int;
+}
+
+// A day KAI has open for booking
+OpenDay :: struct {
+    day:   string;   // e.g 2027-01-14
+    times: [..]OpenTime;
+}
+
+TimesView :: struct {
+    usual: [..]UsualTime;
+    open:  [..]OpenDay;    // The first day first, without the times that have passed
+}
+
+// The times as the last check of the monitoring found them
+@rpc
+getTimes :: (session: *Session) -> TimesView {
+    view: TimesView;
+    for u in Usual { view.usual.add(UsualTime{startTime: u[0], endTime: u[1]}); }
+    now := app.copenhagenNow(session.conn);
+    today, _ := time.parse(now.slice(0, 10));
+    for t in session.db.kaiTimes.where(t => !t.day.before(today)).orderBy(t => t.day).orderBy(t => t.startTime).all() {
+        day := t.day.format(time.DateOnly);
+        start := t.startTime.slice(0, 5);
+        if sprint("% %", day, start) <= now { continue; }
+        if view.open.count == 0 || view.open[view.open.count - 1].day != day { view.open.add(OpenDay{day: day}); }
+        open := view.open.indexRef(view.open.count - 1);
+        open.times.add(OpenTime{startTime: start, endTime: t.endTime.slice(0, 5), freeSpots: t.freeSpots as int});
+    }
+    return view;
+}

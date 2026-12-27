@@ -3,7 +3,7 @@
 // each processor. Run from webservice/ with scripts/test.sh, which builds this into build/tests:
 //
 //     build/tests                 every test
-//     build/tests wish            the tests whose name has "wish" in it
+//     build/tests watch           the tests whose name has "watch" in it
 //
 // The databases are made on the Postgres server of TEST_POSTGRES (default: localhost, user postgres), and dropped
 // afterwards. What a test writes, e.g its log, is in build/testRuns/<test>.

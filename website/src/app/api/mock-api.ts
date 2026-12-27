@@ -1,17 +1,28 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { delay, Observable, of, switchMap, throwError, timer } from 'rxjs';
-import { Api, UserView, WishView } from './generated';
+import { Api, OpenDay, TimesView, UserView, WatchView } from './generated';
+
+const USUAL = [
+  { startTime: '07:00', endTime: '09:00' },
+  { startTime: '09:30', endTime: '11:30' },
+  { startTime: '14:20', endTime: '16:20' },
+  { startTime: '16:40', endTime: '18:40' },
+  { startTime: '19:00', endTime: '21:00' },
+];
+
+/** The day some days from now, e.g 2027-01-14. */
+const inDays = (days: number) =>
+  new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 
 /**
- * Answers from memory, so the website runs without the service. Any email signs in, with the PIN 1234. Every other wish
- * has a free time.
+ * Answers from memory, so the website runs without the service. Any email signs in, with the PIN 1234. KAI has opened
+ * the next three days and one a week later, and only the third day has free spots, at 16:40.
  */
 @Injectable()
 export class MockApi extends Api {
   private user: UserView | null = null;
-  private wishes: WishView[] = [];
-  private nextId = 1;
+  private readonly watched = new Map<string, string[]>();
 
   private ok<T>(value: T): Observable<T> {
     return of(structuredClone(value)).pipe(delay(60));
@@ -31,7 +42,7 @@ export class MockApi extends Api {
   signIn({ email, pin }: { email: string; pin: string }): Observable<UserView> {
     if (pin !== '1234')
       return this.fail(401, 'web.Unauthorized', 'E-mail eller pinkode er forkert');
-    this.user = { email };
+    this.user = { email, name: 'Eva Eksempel' };
     return this.ok(this.user);
   }
 
@@ -40,22 +51,34 @@ export class MockApi extends Api {
     return this.ok(undefined);
   }
 
-  getWishes(): Observable<WishView[]> {
-    const key = (w: WishView) => `${w.day} ${w.fromTime}`;
-    return this.ok([...this.wishes].sort((a, b) => key(a).localeCompare(key(b))));
+  private openDays(): OpenDay[] {
+    return [1, 2, 3, 10].map((days) => ({
+      day: inDays(days),
+      times: USUAL.map((t) => ({
+        ...t,
+        freeSpots: days === 3 && t.startTime === '16:40' ? 2 : 0,
+      })),
+    }));
   }
 
-  createWish(wish: { day: string; fromTime: string; toTime: string }): Observable<WishView> {
-    const same = (w: WishView) =>
-      w.day === wish.day && w.fromTime === wish.fromTime && w.toTime === wish.toTime;
-    if (this.wishes.some(same)) return this.fail(409, 'web.Conflict', 'Du har allerede det ønske');
-    const made = { id: this.nextId++, ...wish, freeTimes: this.nextId % 2 ? [wish.fromTime] : [] };
-    this.wishes.push(made);
-    return this.ok(made);
+  getTimes(): Observable<TimesView> {
+    return this.ok({ usual: USUAL, open: this.openDays() });
   }
 
-  deleteWish({ id }: { id: number }): Observable<void> {
-    this.wishes = this.wishes.filter((w) => w.id !== id);
+  getWatches(): Observable<WatchView[]> {
+    const days = [...this.watched].sort(([a], [b]) => a.localeCompare(b));
+    return this.ok(
+      days.map(([day, startTimes]) => {
+        const open = this.openDays().find((o) => o.day === day)?.times ?? [];
+        const free = open.filter((t) => t.freeSpots && startTimes.includes(t.startTime));
+        return { day, startTimes, freeTimes: free.map((t) => t.startTime) };
+      }),
+    );
+  }
+
+  saveWatch({ day, startTimes }: { day: string; startTimes: string[] }): Observable<void> {
+    if (startTimes.length) this.watched.set(day, [...startTimes].sort());
+    else this.watched.delete(day);
     return this.ok(undefined);
   }
 }

@@ -30,11 +30,11 @@ writeResult :: (session: *ComputicketSession, result: string) {
 }
 
 @web.handler
-authenticate :: (session: *ComputicketSession, identifier: string, password: string) -> bool {
+authenticate :: (session: *ComputicketSession, identifier: string, password: string) {
     checkSite(session);
     if password == "down" { throw errors.make("Down"); }
     if password != "1234" { throw web.notFound("NotFound"); }   // As the real one answers a wrong PIN
-    return true;
+    session.response.write("{\"data\":{\"token\":\"t\",\"user\":{\"id\":1,\"name\":\"Eva Test\"}}}");
 }
 
 @web.handler
