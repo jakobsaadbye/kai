@@ -52,6 +52,7 @@ test('all times but the last of an open day are watched, changed and removed', a
   );
   await page.getByRole('button', { name: /man\. 11\. jan\..*Optaget/ }).click();
   await page.getByRole('button', { name: 'Vælg alle' }).click();
+  await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(5);
   await page.getByRole('checkbox', { name: /19:00/ }).uncheck();
   await expectAccessible(page);
   await save(page);
