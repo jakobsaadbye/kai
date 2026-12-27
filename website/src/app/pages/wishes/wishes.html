@@ -1,0 +1,96 @@
+<header class="bar">
+  <strong>KAI-vagt</strong>
+  <button class="function-link" type="button" (click)="signOut()">Log af</button>
+</header>
+
+<main class="page">
+  <h1>Hvornår vil du i KAI Wellness?</h1>
+  <p class="font-lead">
+    Vælg en dag, også selvom KAI ikke har åbnet for den endnu. Du får en mail til
+    {{ user()?.email }}, når der er en ledig tid.
+  </p>
+
+  @if (failure(); as message) {
+    <div class="alert alert-error alert--paragraph mt-6" role="alert">
+      <div class="alert-body">
+        <p class="alert-text">{{ message }}</p>
+      </div>
+    </div>
+  }
+
+  <form novalidate (ngSubmit)="create()">
+    <div class="form-group">
+      <label class="form-label" for="day">Dato</label>
+      <span class="form-hint" id="day-hint"
+        >Skriv datoen som dd/mm/åååå, eller vælg i kalenderen</span
+      >
+      <app-date-picker
+        inputId="day"
+        describedBy="day-hint"
+        [min]="today"
+        (picked)="day.set($event)"
+      />
+      <p class="kind small-text" aria-live="polite">{{ kind() }}</p>
+    </div>
+
+    <fieldset class="times">
+      <legend class="form-label">Hvornår må besøget starte?</legend>
+      <div class="form-group mt-3">
+        <label class="form-label" for="from">Fra</label>
+        <select
+          id="from"
+          name="from"
+          class="form-select"
+          [ngModel]="fromTime()"
+          (ngModelChange)="fromTime.set($event)"
+        >
+          @for (hour of hours; track hour) {
+            <option [value]="hour">{{ hour }}</option>
+          }
+        </select>
+      </div>
+      <div class="form-group mt-3">
+        <label class="form-label" for="to">Til</label>
+        <select
+          id="to"
+          name="to"
+          class="form-select"
+          [ngModel]="toTime()"
+          (ngModelChange)="toTime.set($event)"
+        >
+          @for (hour of hours; track hour) {
+            <option [value]="hour">{{ hour }}</option>
+          }
+        </select>
+      </div>
+    </fieldset>
+
+    <button class="button button-primary mt-6" type="submit">Giv mig besked</button>
+  </form>
+
+  <section class="mt-9" aria-labelledby="wishes">
+    <h2 id="wishes">Dine ønsker</h2>
+    @if (wishes(); as list) {
+      <ul class="wishes">
+        @for (wish of list; track wish.id) {
+          <li>
+            <div>
+              <strong>{{ wish.day | date: dayFormat }}</strong>
+              <span>Kl. {{ wish.fromTime }}–{{ wish.toTime }}</span>
+            </div>
+            <button
+              class="function-link"
+              type="button"
+              [attr.aria-label]="'Slet ' + (wish.day | date: dayFormat)"
+              (click)="delete(wish)"
+            >
+              Slet
+            </button>
+          </li>
+        } @empty {
+          <li>Du har ingen ønsker endnu.</li>
+        }
+      </ul>
+    }
+  </section>
+</main>

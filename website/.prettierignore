@@ -1,0 +1,2 @@
+# Written by webservice/scripts/generateApi.sh, checked by the webservice's CI
+src/app/api/generated/

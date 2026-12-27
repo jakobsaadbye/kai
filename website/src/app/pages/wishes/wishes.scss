@@ -1,0 +1,51 @@
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 24px;
+  border-bottom: 1px solid #dcdcdc;
+}
+
+.kind {
+  min-height: 24px;
+  margin: 4px 0 0;
+}
+
+.times {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 24px;
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    grid-column: 1 / -1;
+    padding: 0;
+  }
+}
+
+.wishes {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 0;
+    padding: 16px 0;
+    border-top: 1px solid #dcdcdc;
+  }
+
+  strong,
+  span {
+    display: block;
+  }
+
+  strong::first-letter {
+    text-transform: uppercase;
+  }
+}
