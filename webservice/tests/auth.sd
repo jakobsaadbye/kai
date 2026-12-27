@@ -1,0 +1,65 @@
+namespace tests;
+
+// Signing in with a Computicket profile, over the API as the website does it
+
+import os;
+use fmt;
+
+@test
+signIn :: (t: *Test) {
+    c := t.client();
+    t.expect("getMe without a session is 401", c.call("getMe").status, 401);
+    signedIn := c.signIn(" Ejer@Example.dk ", "1234");
+    t.expect("the email is trimmed and in lower case", signedIn.body, "{\"result\":{\"email\":\"ejer@example.dk\"}}");
+    cookie := signedIn.header("Set-Cookie");
+    t.check("the cookie is HttpOnly", cookie.indexOf("HttpOnly") >= 0);
+    t.check("the cookie isn't sent from other sites", cookie.indexOf("SameSite=Strict") >= 0);
+    t.expect("the token isn't in the database", t.value("SELECT count(*) FROM sessions WHERE $1 LIKE '%' || token_hash || '%'", cookie), "0");
+    t.expect("getMe with the cookie", c.call("getMe").result.get("email").asString(), "ejer@example.dk");
+
+    old := c.cookie;
+    t.expect("signOut", c.call("signOut").status, 200);
+    t.expect("the cookie is removed", c.cookie, "");
+    c.cookie = old;
+    t.expect("the old cookie no longer works", c.call("getMe").tag, "web.Unauthorized");
+}
+
+@test
+signInRejected :: (t: *Test) {
+    c := t.client();
+    wrongPin := c.signIn("ejer@example.dk", "0000");
+    stranger := c.signIn("fremmed@example.dk", "1234");
+    t.expect("a wrong PIN", wrongPin.status, 401);
+    t.expect("a stranger gets the same answer, also with a PIN Computicket accepts", stranger.body, wrongPin.body);
+    t.expect("nobody is signed in", t.value("SELECT count(*) FROM sessions"), "0");
+    t.expect("Computicket is down", c.signIn("ejer@example.dk", "down").status, 503);
+}
+
+@test
+signInAttempts :: (t: *Test) {
+    c := t.client();
+    for i in 0..4 { c.signIn("ejer@example.dk", "0000"); }
+    t.expect("the fifth try can succeed", c.signIn("ejer@example.dk", "1234").status, 200);
+    t.expect("and then the earlier ones don't count", t.value("SELECT count(*) FROM sign_in_attempts"), "0");
+    for i in 0..5 { c.signIn("ejer@example.dk", "0000"); }
+    t.expect("the sixth isn't tried, also with the right PIN", c.signIn("ejer@example.dk", "1234").tag, "web.Forbidden");
+    t.exec("UPDATE sign_in_attempts SET created_at = now() - interval '16 minutes'");
+    t.expect("after a while it is", c.signIn("ejer@example.dk", "1234").status, 200);
+}
+
+@test
+expiredSession :: (t: *Test) {
+    c := t.client();
+    c.signIn("ejer@example.dk", "1234");
+    t.exec("UPDATE sessions SET expires_at = now() - interval '1 minute'");
+    t.expect("an expired session is 401", c.call("getMe").status, 401);
+}
+
+@test
+pinIsNotLogged :: (t: *Test) {
+    c := t.client();
+    c.signIn("ejer@example.dk", "739154");
+    logs, _ := os.output(sprint("cat %/logs/*.txt", t.folder));
+    t.check("the request is logged", logs.indexOf("/rpc/signIn") >= 0);
+    t.check("the PIN isn't", logs.indexOf("739154") < 0);
+}

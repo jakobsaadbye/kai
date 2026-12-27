@@ -1,0 +1,86 @@
+namespace server;
+
+// The service with every feature of src/, ready to listen: what main.sd serves, and what each test of tests/ starts on
+// a database of its own
+
+import os;
+import web;
+import errors;
+import config;
+import app;
+import database;
+import dbms;
+
+// The features of src/. Each one adds its handlers in the function with @routes at the top of its endpoints.sd
+import auth;
+import health;
+import wishes;
+use fmt;
+
+// The service and its root router, which serves the API at /rpc and the website at /
+Server :: struct {
+    service: *app.Service;
+    root:    *web.Router<app.Session>;
+}
+
+// The service of the settings. An error when the database isn't the one of src/db/, or a handler isn't added
+start :: (settings: config.AppSettings) -> Server, error {
+    service := app.newService(settings);
+    started := Server{service: service};
+    err := checkMigrations(service);
+    if err != null { return started, err; }
+    err = seedOwner(service);
+    if err != null { return started, err; }
+
+    root := app.newApp(service);
+    err = app.addRoutes(auth.newApi(root));
+    if err != null { return started, err; }
+    if settings.appFolder != "" { root.serveFiles(settings.appFolder); }
+    started.root = root;
+    return started, null;
+}
+
+// The database must have every migration of migrations/up and no others, so its tables are those of src/db/.
+// Otherwise the service stops here, instead of failing at the first query of a table or column that isn't there
+checkMigrations :: (service: *app.Service) -> error {
+    folder := "migrations/up";
+    names, err := os.listDirectory(folder as os.Path);
+    if err != null { return err; }
+    conn, err2 := service.connect();
+    if err2 != null { return err2; }
+    defer conn.close();
+    // SQL by hand: schema_migrations is made by scripts/grate.sd before any migration, so src/db/ doesn't have it
+    applied, err3 := conn.query<AppliedMigration>("SELECT name FROM schema_migrations");
+    if err3 != null { return errors.make("The database has no migrations (run scripts/grate.sh): %", err3.message); }
+
+    problems := newStringBuilder();
+    for name in names {
+        if !name.endsWith(".sql") { continue; }
+        found := false;
+        for a in applied { if a.name == name { found = true; } }
+        if !found { problems.add("\n  - % isn't applied", name); }
+    }
+    for a in applied {
+        if names.indexOf(a.name) < 0 { problems.add("\n  - % is applied, but isn't in %: the code is older than the database", a.name, folder); }
+    }
+    text := problems.toString();
+    if text != "" { return errors.make("The database isn't the one of src/db/ (run scripts/grate.sh, or pull):%", text); }
+    return null;
+}
+
+AppliedMigration :: struct {
+    name: string;
+}
+
+// The owner of the settings, when there are no users yet
+seedOwner :: (service: *app.Service) -> error {
+    conn, err := service.connect();
+    if err != null { return err; }
+    defer conn.close();
+    db := database.open(&conn);
+    count, err2 := db.users.count();
+    if err2 != null || count > 0 { return err2; }
+    owner := db.users.create();
+    owner.email = service.settings.owner.email.toLower();
+    return db.saveChanges();
+}

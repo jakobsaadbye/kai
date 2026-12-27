@@ -1,0 +1,62 @@
+namespace common;
+
+// Applying the migrations of migrations/up, for grate.sd and roll.sd
+
+import dbms;
+import dbms.postgres;
+import os;
+import time;
+import errors;
+use fmt;
+
+@private
+AppliedMigration :: struct {
+    name:      string;
+    appliedAt: time.Time;
+}
+
+// Applies the migrations of the folder that haven't been applied, in the order of their names, e.g
+// 001_addBaseTables.sql before 002_addNotifications.sql. Each runs in a transaction of its own, and
+// schema_migrations keeps the names of those that ran. Prints a line for each migration
+applyMigrations :: (conn: *dbms.Connection, folder: string, report := true) -> error {
+    conn.exec("SET client_min_messages = warning");
+    // SQL by hand: the table of the applied migrations is made before any migration, so db/ can't have it
+    _, err := conn.exec("CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())");
+    if err != null { return err; }
+    applied, err2 := conn.query<AppliedMigration>("SELECT name, applied_at FROM schema_migrations");
+    if err2 != null { return err2; }
+
+    names, err3 := os.listDirectory(folder as os.Path);
+    if err3 != null { return err3; }
+    files: [..]string;
+    for name in names { if name.endsWith(".sql") { files.add(name); } }
+    files.sort();
+
+    count := 0;
+    for name in files {
+        done := false;
+        for a in applied {
+            if a.name == name {
+                done = true;
+                if report { print("Already applied %, on %", name, a.appliedAt.format(time.DateTime)); }
+            }
+        }
+        if done { continue; }
+
+        sql, err4 := os.readFile(sprint("%/%", folder, name) as os.Path);
+        if err4 != null { return err4; }
+        watch := time.startStopwatch();
+        conn.begin();
+        err5 := postgres.runScript(conn, sql);
+        if err5 == null { _, err5 = conn.exec("INSERT INTO schema_migrations (name) VALUES ($1)", name); }
+        if err5 != null {
+            conn.rollback();
+            return errors.make("% failed, and nothing of it was applied: %", name, err5.message);
+        }
+        conn.commit();
+        if report { print("Applied %, in % ms", name, watch.milliseconds() as int); }
+        count += 1;
+    }
+    if report { print("Applied % of % migrations. The database is up to date", count, files.count); }
+    return null;
+}

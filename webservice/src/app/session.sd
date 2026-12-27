@@ -1,0 +1,64 @@
+namespace app;
+
+// What every request gets: the request, the service, a connection from its pool, and the tables of src/db on it. Each
+// request comes in at the root router (newApp), which gives it a connection on the way in and takes it back on the
+// way out, and writes every error
+
+import web;
+import errors;
+import dbms;
+import database;
+import encodings.json;
+use entities;
+use fmt;
+
+Session :: struct {
+    @embed base: web.Session;
+    service:   *Service;           // What lives as long as the service, e.g session.service.settings
+    conn:      *dbms.Connection;   // From the pool
+    db:        database.Database;  // The tables, on conn
+    user:      *User;              // Of the session cookie, in a member session (auth.requireMember)
+    tokenHash: string;
+}
+
+// An outside service the request needs doesn't answer: a 503, whose message the user sees
+Unavailable :: ErrorKind{"app.Unavailable"};
+
+// The root router of the service. Every request's session starts with the service
+newApp :: (service: *Service) -> *web.Router<Session> {
+    root := web.newRouter(Session{service: service});
+    root.onEnter(enter);
+    root.onLeave(leave);
+    root.onError(failed);
+    return root;
+}
+
+enter :: (session: *Session) {
+    request := session.request;
+    session.service.log.info("% %", request.method, request.path);
+    session.conn = session.service.pool.get();
+    session.db   = database.open(session.conn);
+}
+
+leave :: (session: *Session) {
+    if session.conn != null { session.service.pool.put(session.conn); }
+}
+
+// Every error a request ends with: {"error": {"tag": "web.NotFound", "message": "..."}}, with the status of its kind. A
+// 500 is the service's own, so its message, e.g of the database, is in the log and not in the answer
+failed :: (session: *Session, err: error) {
+    status := web.statusOf(err);
+    message := err.message;
+    if err.is(Unavailable) { status = 503; }
+    if status == 500 {
+        message = "Internal Server Error";
+        session.service.log.error("500 %", errors.describe(err));
+    } else {
+        session.service.log.info("% %: %", status, err.kind.name, err.message);
+    }
+    w := session.response;
+    w.status = status;
+    w.body.clear();
+    w.setHeader("Content-Type", "application/json");
+    w.write(sprint("{\"error\":{\"tag\":%,\"message\":%}}", json.encode(err.kind.name), json.encode(message)));
+}

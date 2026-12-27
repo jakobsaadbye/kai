@@ -1,0 +1,14 @@
+# The settings of the service on your own machine. Secrets and personal values, e.g your password of Postgres or your
+# email, go in appSettings.local.secrets.toml, which isn't in git and replaces these values.
+
+connectionString = "host=localhost port=5432 dbname=kai user=postgres password=postgres"
+secureCookies = false
+developmentSignIn = true      # Any PIN signs the owner in, without Computicket
+appFolder = ""                # ng serve serves the website at :4200
+
+[owner]                       # The one who can sign in
+email = "ejer@example.dk"
+
+[logging]                     # To the terminal, and added to logs/<date>.txt, a file a day (not in git)
+console = true
+folder = "logs"

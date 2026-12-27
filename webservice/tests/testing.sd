@@ -1,0 +1,238 @@
+namespace tests;
+
+// What a test gets: the service on a database of its own, made from the migrated template of the run (tests/main.sd),
+// and the checks. A test is a function with @test in a file of tests/, e.g
+//
+//     @test
+//     deleteWish :: (t: *Test) {
+//         made := wishes.createWish(t.owner(), "2999-01-14", "16:00", "20:00");
+//         wishes.deleteWish(t.owner(), made.id);
+//         t.expect("it is gone", wishes.getWishes(t.owner()).count, 0);
+//     }
+//
+// It calls the handlers of src/ as the website would, in a session of a user (t.owner(), t.as(email)), or the API over
+// HTTP (t.client()) to check what the router does: the envelope, who may call what, and cookies.
+
+import os;
+import web;
+import http;
+import errors;
+import thread;
+import allocators;
+import config;
+import app;
+import server;
+import database;
+import dbms;
+import dbms.postgres;
+import encodings.json;
+use entities;
+use fmt;
+
+// The attribute of a test: the runner calls every function with it, (t: *Test)
+@attribute
+test :: struct {}
+
+Test :: struct {
+    name:        string;
+    failures:    [..]string;           // Each check that failed, with what it got
+    checks:      int;
+    folder:      string;               // Of its own, e.g for the log: build/testRuns/<test>
+    settings:    config.AppSettings;   // Of its service
+    service:     *app.Service;
+    root:        *web.Router<app.Session>;
+    sql:         dbms.Connection;      // To the database of the test, for what the API doesn't show
+    url:         string;               // Where the service listens, after client(), e.g http://127.0.0.1:41234
+    serving:     ?thread.Thread;
+    computicket: *web.Router<ComputicketSession>;   // The pretend Computicket (computicket.sd)
+    pretending:  ?thread.Thread;
+}
+
+// ---- Checks ----
+
+// The value is the one expected, as text, e.g t.expect("the day", wish.day, "2999-01-14")
+expect :: method <T>(t: *Test, what: string, actual: T, expected: T) {
+    t.checks += 1;
+    got := sprint("%", actual);
+    wanted := sprint("%", expected);
+    if got != wanted { t.failures.add(sprint("%: expected %, got %", what, wanted, got)); }
+}
+
+// It is true
+check :: method (t: *Test, what: string, ok: bool) {
+    t.checks += 1;
+    if !ok { t.failures.add(what); }
+}
+
+// The call throws an error of the kind, e.g web.BadRequest
+fails :: method (t: *Test, what: string, kind: ErrorKind, call: ()) {
+    t.checks += 1;
+    try {
+        call();
+    } catch (err) {
+        if !err.is(kind) { t.failures.add(sprint("%: expected %, got %: %", what, kind.name, err.kind.name, err.message)); }
+        return;
+    }
+    t.failures.add(sprint("%: expected %, got no error", what, kind.name));
+}
+
+// ---- Sessions: calling the handlers ----
+
+// A session of the user with the email, as a request of the website after its onEnter: a connection and the tables
+as :: method (t: *Test, email: string) -> *app.Session {
+    session := new(app.Session);
+    session.service = t.service;
+    session.request = new(http.Request);
+    session.request.method = "POST";
+    session.request.path   = "/test";
+    session.request.arena  = allocators.newArena(1 << 16);
+    session.request.allocator = session.request.arena.allocator();
+    session.response = new(http.ResponseWriter);
+    session.conn     = &t.sql;
+    session.db       = database.open(session.conn);
+    session.user     = session.db.users.where(u => u.email == email).first();
+    if session.user == null { throw errors.make("No user has the email %", email); }
+    return session;
+}
+
+// A session of the owner of the settings
+owner :: method (t: *Test) -> *app.Session {
+    return t.as(OwnerEmail);
+}
+
+// ---- The database ----
+
+Value :: struct {
+    value: ?string;
+}
+
+// The first column of the first row of the SQL, as text, e.g t.value("SELECT count(*) FROM wishes")
+value :: method (t: *Test, sql: string, args: ...any) -> string {
+    rows := t.sql.query<Value>(sprint("SELECT (%)::text AS value", sql), ...args);
+    if rows.count == 0 { return ""; }
+    return rows[0].value ?? "null";
+}
+
+// Runs the SQL, e.g to make what a test needs that the API can't
+exec :: method (t: *Test, sql: string, args: ...any) {
+    t.sql.exec(sql, ...args);
+}
+
+// ---- HTTP ----
+
+// Listens at a free port of 127.0.0.1, on threads of its own, until the test ends. Gives its url
+listen :: (httpServer: *http.Server) -> string, thread.Thread {
+    httpServer.workers = 2;
+    httpServer.log = false;
+    err := httpServer.listen("127.0.0.1:0");
+    if err != null { throw err; }
+    serving, err2 := thread.spawn(serveUntilShutdown, httpServer);
+    if err2 != null { throw err2; }
+    return sprint("http://%", httpServer.listener.addr.toString()), serving;
+}
+
+@private
+serveUntilShutdown :: (httpServer: *http.Server) {
+    httpServer.serve();
+}
+
+// A browser of the website, without a session until it signs in
+client :: method (t: *Test) -> Client {
+    if t.url == "" {
+        url, serving := listen(&t.root.app.server);
+        t.url = url;
+        t.serving = serving;
+    }
+    return Client{url: t.url};
+}
+
+Client :: struct {
+    url:    string;
+    cookie: string;   // The session cookie, as the browser sends it back, e.g session=abc
+}
+
+// What the API answered: 200 and the result, or the status and the error
+Answer :: struct {
+    status:  int;
+    body:    string;      // As it came
+    result:  json.Value;  // Of {"result": ...}
+    tag:     string;      // Of {"error": {"tag": ...}}, e.g web.Forbidden
+    headers: [..]http.Header;
+}
+
+// POST /rpc/<method> with {"method", "params"}: the params as JSON
+call :: method (c: *Client, name: string, params := "{}") -> Answer {
+    return c.request("POST", sprint("/rpc/%", name), sprint("{\"method\":\"%\",\"params\":%}", name, params));
+}
+
+// Signs in over the API: the session cookie is the client's from now on
+signIn :: method (c: *Client, email: string, pin: string) -> Answer {
+    return c.call("signIn", sprint("{\"email\":%,\"pin\":%}", json.encode(email), json.encode(pin)));
+}
+
+// A request of the path, with the cookie, e.g client.request("GET", "/health")
+request :: method (c: *Client, verb: string, path: string, body := "") -> Answer {
+    sent: [..]http.Header;
+    sent.add(http.Header{"Content-Type", "application/json"});
+    if c.cookie != "" { sent.add(http.Header{"Cookie", c.cookie}); }
+    response := http.request(verb, sprint("%%", c.url, path), sent, body);
+    answer := Answer{status: response.status, body: response.body.copy(), headers: response.headers};
+    for h in response.headers {
+        if h.name.toLower() == "set-cookie" && h.value.startsWith("session=") {
+            c.cookie = h.value.slice(0, h.value.indexOf(";"));
+            if c.cookie == "session=" { c.cookie = ""; }
+        }
+    }
+    parsed, err := json.parse(answer.body);
+    if err == null && parsed.kind == .object {
+        if parsed.has("result") { answer.result = parsed.get("result"); }
+        if parsed.has("error") { answer.tag = parsed.get("error").get("tag").asString(); }
+    }
+    return answer;
+}
+
+// A header of the answer, e.g Set-Cookie. Empty when there is none
+header :: method (a: *Answer, name: string) -> string {
+    for h in a.headers { if h.name.toLower() == name.toLower() { return h.value; } }
+    return "";
+}
+
+// ---- Starting and stopping ----
+
+OwnerEmail :: "ejer@example.dk";
+
+// The service of the test on its database, with a pretend Computicket of its own
+start :: method (t: *Test, connectionString: string) -> error {
+    t.computicket = pretendComputicket();
+    url, pretending := listen(&t.computicket.app.server);
+    t.pretending = pretending;
+
+    t.settings.connectionString = connectionString;
+    t.settings.owner.email      = OwnerEmail;
+    t.settings.computicket.url  = url;
+    t.settings.logging.console  = false;
+    t.settings.logging.folder   = sprint("%/logs", t.folder);
+    started, err := server.start(t.settings);
+    if err != null { return err; }
+    t.service = started.service;
+    t.root = started.root;
+    t.sql, err = postgres.connect(connectionString);
+    return err;
+}
+
+// Stops what the test started: the servers and the connections
+stop :: method (t: *Test) {
+    if t.pretending != null {
+        t.computicket.app.server.shutdown();
+        pretending := t.pretending.value();
+        pretending.join();
+    }
+    if t.serving != null {
+        t.root.app.server.shutdown();
+        serving := t.serving.value();
+        serving.join();
+    }
+    if t.service == null { return; }
+    t.service.pool.close();
+    t.sql.close();
+}

@@ -1,0 +1,72 @@
+namespace auth;
+
+// Signing in with a Computicket profile. Only a user of the table users can, and Computicket says if the PIN is right.
+// The PIN is passed on to Computicket and never kept or logged
+
+import web;
+import time;
+import computicket;
+import app;
+import app.Session;
+import app.rpc;
+import app.Api;
+import app.routes;
+use entities;
+
+// The handlers of auth, by the kind of session they run in
+@routes
+addRoutes :: (api: *Api) {
+    api.add(.public, signIn);
+
+    api.add(.member, getMe);
+    api.add(.member, signOut);
+}
+
+// The sign-ins of a user that may fail within AttemptMinutes, before the next ones aren't sent to Computicket
+MaxAttempts :: 5;
+AttemptMinutes :: 15;
+
+// A user as the website sees it
+UserView :: struct {
+    email: string;
+}
+
+// Signs in with the email and PIN of a Computicket profile, and sets the session cookie
+@rpc
+signIn :: (session: *Session, email: string, pin: string) -> UserView {
+    db := &session.db;
+    wanted := email.trim().toLower();
+    user := db.users.where(u => u.email == wanted).first();
+    if user == null { throw web.unauthorized("E-mail eller pinkode er forkert"); }
+
+    // The attempt is kept before it is counted and tried, so many at once can't get past the limit
+    userId := user.id;
+    cutoff := time.now().add(-AttemptMinutes * time.Minute);
+    attempt := db.signInAttempts.create();
+    attempt.userId = userId;
+    db.saveChanges();
+    count := db.signInAttempts.where(a => a.userId == userId && a.createdAt.after(cutoff)).count();
+    if count > MaxAttempts { throw web.forbidden("For mange forsøg. Prøv igen om % minutter", AttemptMinutes); }
+
+    if !session.service.settings.developmentSignIn {
+        session.service.log.info("Computicket: signing in");
+        accepted, err := computicket.signIn(&session.service.settings.computicket, user.email, pin);
+        if err != null { throw err; }
+        if !accepted { throw web.unauthorized("E-mail eller pinkode er forkert"); }
+    }
+    for a in db.signInAttempts.where(a => a.userId == userId).all() { db.signInAttempts.delete(a.id); }
+    startSession(session, userId);
+    return UserView{email: user.email};
+}
+
+// The signed-in user
+@rpc
+getMe :: (session: *Session) -> UserView {
+    return UserView{email: session.user.email};
+}
+
+// The session ends and the cookie is removed
+@rpc
+signOut :: (session: *Session) {
+    endSession(session);
+}

@@ -1,0 +1,28 @@
+// The service of the KAI website: the API of the features in src/ at POST http://localhost:3000/rpc/<method>
+// (src/app/rpc.sd), on Postgres
+//
+//     scripts/build.sh run            (see README.md)
+//     main [address]                  default :3000, with the settings of config/appSettings.<APP_ENVIRONMENT>.toml
+
+import os;
+import config;
+import server;
+use fmt;
+
+main :: () {
+    address := ":3000";
+    args := os.args();
+    if args.count > 1 { address = args[1]; }
+
+    settings, err := config.load();
+    if err != null { fail(err); }
+    started, err2 := server.start(settings);   // src/server/server.sd
+    if err2 != null { fail(err2); }
+    started.service.log.info("The service listens at %, e.g GET /health", address);
+    started.root.listenAndServe(address);
+}
+
+fail :: (err: error) {
+    print("The service couldn't start: %", err.message);   // e.g of every setting that is missing
+    os.exit(1);
+}

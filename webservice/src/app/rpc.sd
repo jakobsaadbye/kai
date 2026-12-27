@@ -1,0 +1,96 @@
+namespace app;
+
+// The API of the website: POST /rpc/<method> with {"method": "<method>", "params": {...}}, answered with
+// {"result": ...}. The method is in the path too, so the browser's network tab and the log show it. Each feature adds
+// its handlers in the function with @routes at the top of its endpoints.sd, each with the kind of session it runs in:
+//
+//     @routes
+//     routes :: (api: *Api) {
+//         api.add(.member, getWishes);
+//     }
+
+import web;
+import encodings.json;
+import errors;
+use fmt;
+
+// The attribute of a handler of the API: every function with it must be added to a router (checkRpcHandlers)
+@attribute
+rpc :: struct {}
+
+// The kind of session a handler runs in, which is who may call it: anyone, or a user who is signed in
+SessionKind :: enum { public, member }
+
+// The API by kind of session: a router under /rpc for each kind, with the onEnter of that kind (auth.newApi)
+Api :: struct {
+    root:    *web.Router<Session>;   // For a route outside the API, e.g GET /health
+    public:  *web.Router<Session>;
+    members: *web.Router<Session>;
+}
+
+// The handler at POST /rpc/<its name>, in a session of the kind
+add :: method (api: *Api, kind: SessionKind, handler: any) {
+    router := api.public;
+    if kind == .member { router = api.members; }
+    router.handle(.post, handler);
+}
+
+// The function of a feature that adds its handlers to the API, at the top of its endpoints.sd: (api: *Api)
+@attribute
+routes :: struct {}
+
+// Calls each function with @routes. A handler with @rpc that none of them added is an error, so the service stops when
+// it starts instead of answering 404 when the website calls it
+addRoutes :: (api: *Api) -> error {
+    for f in attributedFunctions() {
+        marked: routes;
+        if !f.attribute(&marked) { continue; }
+        first := f.parameters.count == 1 && f.parameters[0].type.kind == .pointer && f.parameters[0].type.pointee() == typeInfo<Api>();
+        if !first || f.results.count != 0 { return errors.make("%.% has @routes, so it must be (api: *Api)", f.namespaceName, f.name); }
+        addTo := f.function as (api: *Api);
+        addTo(api);
+    }
+    forgotten := checkRpcHandlers(api.root);
+    if forgotten != "" { return errors.make("Every handler of the API must be added in a function with @routes:%", forgotten); }
+    return null;
+}
+
+// The router at /rpc, which reads the envelope and writes the result
+rpcRouter :: (root: *web.Router<Session>) -> *web.Router<Session> {
+    router := root.router("/rpc");
+    router.onEnter(readEnvelope);
+    router.onResult(writeResult);
+    return router;
+}
+
+// {"method": ..., "params": {...}}: the params are the handler's parameters. The method must be the one of the path
+readEnvelope :: (session: *Session) {
+    body, err := json.parse(session.request.body);
+    if err != null || body.kind != .object { throw web.badRequest("The body must be {\"method\": ..., \"params\": {...}}"); }
+    called := body.get("method").asString();
+    if called != session.route.name {
+        throw web.badRequest("The body calls % at the path of %", called, session.route.name);
+    }
+    params := body.get("params");
+    if params.kind == .null { params = json.newObject(); }
+    session.arguments = params;
+}
+
+writeResult :: (session: *Session, result: string) {
+    session.response.setHeader("Content-Type", "application/json");
+    session.response.write(sprint("{\"result\":%}", result));
+}
+
+// The functions with @rpc that aren't routes of the app, each on a line
+@private
+checkRpcHandlers :: (root: *web.Router<Session>) -> string {
+    missing := newStringBuilder();
+    for f in attributedFunctions() {
+        marked: rpc;
+        if !f.attribute(&marked) { continue; }
+        added := false;
+        for route in root.app.routes { if route.function.function == f.function { added = true; } }
+        if !added { missing.add("\n  - %.% has @rpc but isn't added in its @routes", f.namespaceName, f.name); }
+    }
+    return missing.toString();
+}

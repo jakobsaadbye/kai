@@ -1,0 +1,46 @@
+# Webservice
+
+The service of the KAI website, in [Saad](https://github.com/jakobsaadbye/Saad) on `std/web`, with Postgres. It keeps
+when the user wants to go to KAI Wellness. Its API is its functions: a function with `@rpc` in a feature of `src/` is
+called with `POST /rpc/<name>` and the body `{"method": "<name>", "params": {...}}`. It answers `{"result": ...}`, or
+`{"error": {"tag": ..., "message": ...}}` with the status of the error. The website calls it through the client that
+`scripts/generateApi.sh` writes from the handlers. See [CODING_STANDARDS.md](CODING_STANDARDS.md).
+
+## Running it (Linux)
+
+It needs gcc, libpq-dev, libssl-dev and Postgres 16, e.g
+`docker run -d --name kai-db -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:16`.
+
+```bash
+scripts/roll.sh          # makes the local database, empty. Run it again to start over
+scripts/build.sh run     # builds, applies the migrations, and serves http://localhost:3000
+scripts/test.sh          # builds and runs the tests, each on a database of its own
+scripts/test.sh wish     # only the tests whose name has "wish" in it
+
+scripts/generate.sh      # after adding a migration: applies it, and writes src/db/ from the tables
+scripts/generateApi.sh   # after changing a handler: writes ../website/src/app/api/generated/
+```
+
+The Saad compiler is cloned into `.saad` at the commit of `SAAD_COMMIT` the first time.
+`SAAD_HOME=~/code/Saad scripts/build.sh` builds with a checkout of your own instead.
+
+## Settings
+
+`config/appSettings.<environment>.toml`, with secrets and personal values in `appSettings.<environment>.secrets.toml`
+over it (not in git; copy the example). The environment is `APP_ENVIRONMENT`, default `local`.
+
+| Key | Default | |
+|---|---|---|
+| `connectionString` | | how to connect to Postgres, as libpq takes it |
+| `secureCookies` | `false` | `true` with HTTPS: the session cookie is sent over HTTPS only |
+| `developmentSignIn` | `false` | any PIN signs the owner in, without Computicket. Never in production |
+| `appFolder` | | the folder of the built website, served at `/`. Empty when `ng serve` serves it |
+| `[owner]` `email` | | the one who can sign in, the email of a Computicket profile |
+| `[computicket]` `url`, `siteId` | `https://api.computicket.dk`, `kbhswc` | the API of Computicket, and KAI's site there |
+| `[logging]` `console`, `folder` | `true`, `logs` | writes the log to the terminal, and to a file a day in the folder |
+
+## Signing in
+
+The website signs in with the email and PIN of a Computicket profile. Only a user of the table `users` can; the owner
+of the settings is made one when the table is empty. The service passes the PIN on to Computicket and neither keeps nor
+logs it. A PIN is 4 digits, so after 5 failed tries within 15 minutes no more are passed on.

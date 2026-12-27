@@ -1,0 +1,64 @@
+namespace auth;
+
+// The session cookie: a random token, kept in the table sessions as its SHA-256
+
+import web;
+import http;
+import crypto;
+import time;
+import random;
+import app.Session;
+import app.Api;
+import app.rpcRouter;
+
+SessionCookie :: "session";
+SessionDays :: 30;
+
+// The API by kind of session (app.SessionKind): a member session has the user of the session cookie
+newApi :: (root: *web.Router<Session>) -> *Api {
+    rpc := rpcRouter(root);
+    api := new(Api);
+    api.root = root;
+    api.public = rpc.router();
+    api.members = rpc.router();
+    api.members.onEnter(requireMember);
+    return api;
+}
+
+// The user of the session cookie: the onEnter of a member session. 401 without one
+requireMember :: (session: *Session) {
+    token, found := session.request.cookie(SessionCookie);
+    if !found || token == "" { throw web.unauthorized("Du er ikke logget ind"); }
+    hash := crypto.sha256(token).hex();
+    now := time.now();
+    row := session.db.sessions.where(s => s.tokenHash == hash && s.expiresAt.after(now)).first();
+    if row == null { throw web.unauthorized("Du er ikke logget ind"); }
+    session.user = row.user();
+    session.tokenHash = hash;
+}
+
+// Starts a session of the user, and gives the browser its cookie. SameSite=Strict, so another site can't act as the user
+startSession :: (session: *Session, userId: i64) {
+    now := time.now();
+    for old in session.db.sessions.where(s => s.expiresAt.before(now)).all() { session.db.sessions.delete(old.tokenHash); }
+    token := random.secureToken();
+    row := session.db.sessions.create();
+    row.tokenHash = crypto.sha256(token).hex();
+    row.userId    = userId;
+    row.expiresAt = now.add(SessionDays * 24 * time.Hour);
+    session.db.saveChanges();
+    setSessionCookie(session, token, SessionDays * 24 * 3600);
+}
+
+// Ends the session, and removes its cookie
+endSession :: (session: *Session) {
+    session.db.sessions.delete(session.tokenHash);
+    session.db.saveChanges();
+    setSessionCookie(session, "", -1);
+}
+
+@private
+setSessionCookie :: (session: *Session, token: string, maxAge: int) {
+    secure := session.service.settings.secureCookies;
+    session.response.setCookie(http.Cookie{name: SessionCookie, value: token, maxAge: maxAge, httpOnly: true, secure: secure, sameSite: .strict});
+}

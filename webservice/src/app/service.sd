@@ -1,0 +1,27 @@
+namespace app;
+
+// What lives as long as the service: its settings, its log and the pool of connections to its database. Every session
+// points to it (session.service), so nothing of it is a global
+
+import dbms;
+import dbms.postgres;
+import config;
+
+Service :: struct {
+    settings: config.AppSettings;
+    pool:     *dbms.Pool;
+    log:      Log;   // The terminal and logs/<date>.txt (log.sd)
+}
+
+newService :: (settings: config.AppSettings) -> *Service {
+    service := new(Service);
+    service.settings = settings;
+    service.log      = newLog(settings.logging);
+    service.pool     = dbms.newPool(postgres.connect, settings.connectionString, 8);
+    return service;
+}
+
+// A connection of its own to the database, e.g for what the service does when it starts. Close it afterwards
+connect :: method (service: *Service) -> dbms.Connection, error {
+    return postgres.connect(service.settings.connectionString);
+}

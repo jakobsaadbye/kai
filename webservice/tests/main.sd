@@ -1,0 +1,132 @@
+// The tests of the service: every function with @test in tests/, each on a database of its own, made from a template
+// with every migration. As each test has its own database and service, they run at the same time, on a thread for
+// each processor. Run from webservice/ with scripts/test.sh, which builds this into build/tests:
+//
+//     build/tests                 every test
+//     build/tests wish            the tests whose name has "wish" in it
+//
+// The databases are made on the Postgres server of TEST_POSTGRES (default: localhost, user postgres), and dropped
+// afterwards. What a test writes, e.g its log, is in build/testRuns/<test>.
+
+import os;
+import time;
+import errors;
+import thread;
+import dbms;
+import dbms.postgres;
+import common;
+import tests;
+use fmt;
+
+// What the threads of a run share: the tests, the next one to take, and what came of them
+Run :: struct {
+    server:   string;   // The Postgres of TEST_POSTGRES, without a database
+    name:     string;   // The prefix of its databases
+    template: string;
+    found:    [..]AttributedFunction;
+    mutex:    thread.Mutex;   // Guards next and the counts, and keeps the lines of a test together
+    next:     int;
+    passed:   int;
+    failed:   int;
+    checks:   int;
+}
+
+main :: () {
+    server, found := os.getEnv("TEST_POSTGRES");
+    if !found || server == "" { server = "host=localhost user=postgres password=postgres"; }
+    filter := "";
+    args := os.args();
+    if args.count > 1 { filter = args[1].toLower(); }
+
+    admin, err := postgres.connect(sprint("% dbname=postgres", server));
+    if err != null { fail(sprint("Can't connect to Postgres of TEST_POSTGRES: %", err.message)); }
+    admin.exec("SET client_min_messages = warning");
+    run := new(Run);
+    run.server = server;
+    run.name = sprint("kai_test_%", time.now().unixMilli());
+    run.template = sprint("%_template", run.name);
+    makeTemplate(&admin, server, run.template);
+
+    for f in attributedFunctions() {
+        marked: tests.test;
+        if !f.attribute(&marked) { continue; }
+        if filter != "" && f.name.toLower().indexOf(filter) < 0 { continue; }
+        run.found.add(f);
+    }
+
+    watch := time.startStopwatch();
+    workers: [..]thread.Thread;
+    for i in 0..thread.processorCount() {
+        worker, err2 := thread.spawn(runTests, run);
+        if err2 != null { fail(err2.message); }
+        workers.add(worker);
+    }
+    for i in 0..workers.count { workers.indexRef(i).join(); }
+
+    print("\n% passed, % failed, % checks, in % ms", run.passed, run.failed, run.checks, watch.milliseconds() as int);
+    admin.exec(sprint("DROP DATABASE IF EXISTS % WITH (FORCE)", run.template));
+    admin.close();
+    if run.failed > 0 || run.passed == 0 { os.exit(1); }
+}
+
+// A thread of the run: it takes the next test until there are none
+runTests :: (run: *Run) {
+    admin, err := postgres.connect(sprint("% dbname=postgres", run.server));
+    if err != null { fail(err.message); }
+    admin.exec("SET client_min_messages = warning");
+    while true {
+        run.mutex.lock();
+        index := run.next;
+        run.next += 1;
+        run.mutex.unlock();
+        if index >= run.found.count { break; }
+        runTest(run, &admin, run.found[index], index);
+    }
+    admin.close();
+}
+
+// The test on a database of its own, made from the template and dropped after it
+runTest :: (run: *Run, admin: *dbms.Connection, f: AttributedFunction, index: int) {
+    testFunction := f.function as (t: *tests.Test);
+    database := sprint("%_%", run.name, index);
+    admin.exec(sprint("CREATE DATABASE % TEMPLATE %", database, run.template));
+    t := tests.Test{name: f.name, folder: sprint("build/testRuns/%", f.name)};
+    watch := time.startStopwatch();
+    try {
+        started := t.start(sprint("% dbname=%", run.server, database));
+        if started != null { throw started; }
+        testFunction(&t);
+    } catch (thrown) {
+        t.failures.add(sprint("it threw %", errors.describe(thrown)));
+    }
+    t.stop();
+    admin.exec(sprint("DROP DATABASE % WITH (FORCE)", database));
+
+    run.mutex.lock();
+    defer run.mutex.unlock();
+    run.checks += t.checks;
+    ms := watch.milliseconds() as int;
+    if t.failures.count == 0 {
+        run.passed += 1;
+        print("ok   % (% checks, % ms)", f.name, t.checks, ms);
+    } else {
+        run.failed += 1;
+        print("FAIL % (% ms)", f.name, ms);
+        for failure in t.failures { print("     - %", failure); }
+    }
+}
+
+// The database every test starts from: every migration of migrations/up, applied once
+makeTemplate :: (admin: *dbms.Connection, server: string, template: string) {
+    admin.exec(sprint("CREATE DATABASE %", template));
+    conn, err := postgres.connect(sprint("% dbname=%", server, template));
+    if err != null { fail(err.message); }
+    err = common.applyMigrations(&conn, "migrations/up", report: false);
+    if err != null { fail(err.message); }
+    conn.close();
+}
+
+fail :: (message: string) {
+    print("The tests couldn't start: %", message);
+    os.exit(1);
+}

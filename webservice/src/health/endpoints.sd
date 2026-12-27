@@ -1,0 +1,26 @@
+namespace health;
+
+import web;
+import app.Session;
+import app.Api;
+import app.routes;
+
+// The route of health
+@routes
+addRoutes :: (api: *Api) {
+    // A GET of its own, e.g for an uptime check, outside the API
+    api.root.handle(.get, getHealth, path: "/health");
+}
+
+Version :: "0.1.0";
+
+Health :: struct {
+    ok:      bool;
+    version: string;
+}
+
+// If the service runs, and its version
+@web.handler
+getHealth :: (session: *Session) -> Health {
+    return Health{ok: true, version: Version};
+}

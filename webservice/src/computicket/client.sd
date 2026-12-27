@@ -1,0 +1,29 @@
+namespace computicket;
+
+// The API of Computicket, which KAI sells its tickets on
+
+import http;
+import errors;
+import config;
+import app;
+import encodings.json;
+use fmt;
+
+@private
+Credentials :: struct {
+    identifier: string;
+    password:   string;
+}
+
+// Whether Computicket accepts the email and PIN of a profile. An app.Unavailable error when it doesn't answer as it should
+signIn :: (settings: *config.ComputicketSettings, email: string, pin: string) -> bool, error {
+    headers := [http.Header{"SiteId", settings.siteId}, http.Header{"Content-Type", "application/json"}];
+    body := json.encode(Credentials{identifier: email, password: pin});
+    response, err := http.request("POST", sprint("%/auth/authenticate", settings.url), headers, body);
+    if err != null { return false, errors.make("Computicket svarer ikke lige nu. Prøv igen senere", kind: app.Unavailable, cause: err); }
+    defer response.free();
+    if response.status == 200 { return true, null; }
+    // It answers 404 {"message":"NotFound"} when no profile has the email and PIN
+    if response.status == 400 || response.status == 401 || response.status == 404 { return false, null; }
+    return false, errors.make("Computicket svarer ikke lige nu (status %). Prøv igen senere", response.status, kind: app.Unavailable);
+}

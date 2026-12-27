@@ -1,0 +1,26 @@
+// Writes src/db/ from the tables of the database of an environment with postgres.EntityGenerator: a struct per table
+// in src/db/entity, and the tables in src/db/database.sd. Run it from webservice/ with scripts/generate.sh, which
+// applies the migrations first, and commit what it writes.
+//
+//     dbEntityGenerator [environment]        default: local
+
+import common;
+import dbms.postgres;
+import os;
+use fmt;
+
+main :: () {
+    environment := "local";
+    args := os.args();
+    if args.count > 1 { environment = args[1]; }
+    connectionString, err := common.connectionStringOf(environment);
+    if err != null { common.fail(err.message); }
+
+    generator := postgres.EntityGenerator{connectionString: connectionString, folder: "src/db", fileNames: .camelCase};
+    generator.skip.add("schema_migrations");
+    generator.typeNames["sessions"] = "UserSession";   // Session is the session of a request, in api
+    report, err2 := generator.run();
+    if err2 != null { common.fail(sprint("Can't generate: %", err2.message)); }
+    print("Wrote % files to src/db/", report.written.count);
+    for name in report.removed { print("Removed %, as its table is gone", name); }
+}

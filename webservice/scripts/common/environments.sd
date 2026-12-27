@@ -1,0 +1,73 @@
+namespace common;
+
+// The connection strings of the environments, for the scripts. The service reads all of its settings in config/config.sd;
+// the scripts only need where the database is: connectionString of config/appSettings.<environment>.toml, or of its
+// secrets file when that has one.
+
+import os;
+import encodings.toml;
+import errors;
+use fmt;
+
+@private
+ConnectionSettings :: struct {
+    connectionString: string;
+}
+
+// The connection string of the environment, e.g local or production
+connectionStringOf :: (environment: string) -> string, error {
+    folder, found := os.getEnv("APP_SETTINGS_FOLDER");
+    if !found || folder == "" { folder = "config"; }
+    loaded: ConnectionSettings;
+    path := sprint("%/appSettings.%.toml", folder, environment);
+    secretsPath := sprint("%/appSettings.%.secrets.toml", folder, environment);
+    for file in [path, secretsPath] {
+        if file == secretsPath && !os.fileExists(file as os.Path) { continue; }
+        text, err := os.readFile(file as os.Path);
+        if err != null { return "", errors.make("Can't read the settings of the environment %: %", environment, err.message); }
+        err = toml.decodeInto(text, &loaded);   // Only connectionString: the other settings are the service's
+        if err != null { return "", errors.make("%: %", file, err.message); }
+    }
+    if loaded.connectionString == "" {
+        return "", errors.make("The environment % has no connectionString. Put it in % or %", environment, path, secretsPath);
+    }
+    return loaded.connectionString, null;
+}
+
+// The value of a key of a connection string of libpq, e.g dbname of "host=localhost dbname=app user=postgres"
+connectionValue :: (connectionString: string, key: string) -> string {
+    for part in connectionString.split(" ") {
+        if part.startsWith(sprint("%=", key)) { return part.slice(key.len + 1); }
+    }
+    return "";
+}
+
+// The connection string with another value of the key, e.g another dbname
+withConnectionValue :: (connectionString: string, key: string, value: string) -> string {
+    sb := fmt.newStringBuilder(connectionString.len as int + 16);
+    replaced := false;
+    for part in connectionString.split(" ") {
+        if part == "" { continue; }
+        if sb.cursor > 0 { sb.addChar(' '); }
+        if part.startsWith(sprint("%=", key)) {
+            sb.add("%=%", key, value);
+            replaced = true;
+        } else {
+            sb.addString(part);
+        }
+    }
+    if !replaced { sb.add(" %=%", key, value); }
+    return sb.toString();
+}
+
+// The connection string to show, e.g in an error: without the password
+withoutPassword :: (connectionString: string) -> string {
+    if connectionValue(connectionString, "password") == "" { return connectionString; }
+    return withConnectionValue(connectionString, "password", "***");
+}
+
+// Stops the script with the message
+fail :: (message: string) {
+    print("%", message);
+    os.exit(1);
+}

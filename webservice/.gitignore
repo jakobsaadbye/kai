@@ -1,0 +1,5 @@
+/.saad
+/build
+appSettings.*.secrets.toml
+!appSettings.*.secrets.example.toml
+/logs

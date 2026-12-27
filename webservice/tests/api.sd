@@ -1,0 +1,34 @@
+namespace tests;
+
+// The API over HTTP: POST /rpc/<method> with {"method", "params"}, who may call what, and the errors
+
+use fmt;
+
+@test
+health :: (t: *Test) {
+    c := t.client();
+    t.expect("GET /health", c.request("GET", "/health").body, "{\"ok\":true,\"version\":\"0.1.0\"}");
+}
+
+@test
+memberOnly :: (t: *Test) {
+    c := t.client();
+    for name in ["getMe", "signOut", "getWishes"] {
+        t.expect(sprint("% needs a session", name), c.call(name).tag, "web.Unauthorized");
+    }
+    t.expect("createWish needs a session", c.call("createWish", "{\"day\":\"2999-01-14\",\"fromTime\":\"16:00\",\"toTime\":\"20:00\"}").tag, "web.Unauthorized");
+    t.expect("deleteWish needs a session", c.call("deleteWish", "{\"id\":1}").tag, "web.Unauthorized");
+}
+
+@test
+envelope :: (t: *Test) {
+    c := t.client();
+    c.signIn("ejer@example.dk", "1234");
+    made := c.call("createWish", "{\"day\":\"2999-01-14\",\"fromTime\":\"16:00\",\"toTime\":\"20:00\"}");
+    t.expect("createWish", made.body, "{\"result\":{\"id\":1,\"day\":\"2999-01-14\",\"fromTime\":\"16:00\",\"toTime\":\"20:00\"}}");
+    t.expect("deleteWish", c.call("deleteWish", "{\"id\":1}").status, 200);
+    t.expect("an unknown method", c.call("nope").status, 404);
+    t.expect("a missing parameter", c.call("createWish", "{\"day\":\"2999-01-14\"}").status, 400);
+    t.expect("the method of the body must be the one of the path",
+        c.request("POST", "/rpc/getMe", "{\"method\":\"getWishes\",\"params\":{}}").tag, "web.BadRequest");
+}

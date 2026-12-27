@@ -1,0 +1,64 @@
+namespace app;
+
+// The log of the service: lines with the time, e.g of each request and of the errors with their trace, written to the
+// terminal and added to a file a day in a folder, e.g logs/2026-12-13.txt. A line is written at once, so the last
+// lines tell what the service did before it stopped, also after a crash that prints nothing.
+//
+//     session.service.log.info("Computicket: signing in");
+//     session.service.log.error(errors.describe(err));
+//
+// What it writes to is in the [logging] settings of the environment
+
+import os;
+import io;
+import time;
+import thread;
+import config;
+use fmt;
+
+Log :: struct {
+    console: bool;           // To the terminal
+    folder:  string;         // A file a day in it, named by the date where the service runs. Empty for none
+    mutex:   thread.Mutex;   // The requests are on threads of their own: one line at a time
+}
+
+// The log of the settings. Its folder is made when it isn't there
+newLog :: (settings: config.LoggingSettings) -> Log {
+    log := Log{console: settings.console, folder: settings.folder};
+    if log.folder != "" {
+        err := os.makeDirectoryAll(log.folder as os.Path);
+        if err != null {
+            io.writeError(sprint("The log can't be written to %: %\n", log.folder, err.message));
+            log.folder = "";
+        }
+    }
+    return log;
+}
+
+info :: method (log: *Log, format: string, args: ...any) {
+    log.write("INFO ", sprint(format, ...args));
+}
+
+// e.g of an endpoint that failed: errors.describe(err) has its trace
+error :: method (log: *Log, format: string, args: ...any) {
+    log.write("ERROR", sprint(format, ...args));
+}
+
+// The line with the time and the level, e.g 2026-12-13 17:32:21.340 INFO  POST /rpc/createWish. A text of
+// more lines, e.g a trace, is indented under it
+write :: method (log: *Log, level: string, text: string) {
+    now := time.local();
+    line := newStringBuilder(text.len as int + 40);
+    line.add("% %", now.format("2006-01-02 15:04:05.000"), level);
+    for part, i in text.split("\n") {
+        if i == 0 { line.add(" %", part); } else { line.add("\n    %", part); }
+    }
+    line.addChar('\n');
+    lineText := line.toString();
+    log.mutex.lock();
+    defer log.mutex.unlock();
+    if log.console { io.write(lineText); }
+    if log.folder != "" {
+        os.appendFile(sprint("%/%.txt", log.folder, now.format(time.DateOnly)) as os.Path, lineText);
+    }
+}

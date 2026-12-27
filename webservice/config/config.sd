@@ -1,0 +1,89 @@
+namespace config;
+
+// The settings of the service, from appSettings.<environment>.toml, read once when it starts into app.Service:
+//
+//   appSettings.local.toml                   your own machine (the default)
+//   appSettings.<environment>.secrets.toml   the secrets and personal values of the environment. Not in git; its
+//                                            values replace those of the file above
+//
+// The environment is APP_ENVIRONMENT, or local. The files are in this folder, config/, or in APP_SETTINGS_FOLDER
+
+import os;
+import encodings.toml;
+import encodings.json;
+import errors;
+use fmt;
+
+AppSettings :: struct {
+    connectionString:  string;   // How to connect to Postgres, as libpq takes it
+    secureCookies:     bool;     // The session cookie only over https, in production
+    developmentSignIn: bool;     // Any PIN signs in, without Computicket, for development only
+    appFolder:         string;   // The built website, served at /. Empty when ng serve serves it
+    owner:             OwnerSettings;
+    computicket:       ComputicketSettings;
+    logging:           LoggingSettings;
+}
+
+// The one who can sign in: made a user when there are none yet
+OwnerSettings :: struct {
+    email: string;
+}
+
+// The API of the site that KAI sells its tickets on
+ComputicketSettings :: struct {
+    url:    string = "https://api.computicket.dk";
+    siteId: string = "kbhswc";   // The site's name in the url, computicket.dk/kbhswc
+}
+
+// Where the service writes its log (src/app/log.sd)
+LoggingSettings :: struct {
+    console: bool = true;       // To the terminal
+    folder:  string = "logs";   // A file a day in it, e.g logs/2026-12-13.txt. Empty for none
+}
+
+// The settings of the environment of APP_ENVIRONMENT. The service keeps them in its app.Service
+load :: () -> AppSettings, error {
+    environment, found := os.getEnv("APP_ENVIRONMENT");
+    if !found || environment == "" { environment = "local"; }
+    return loadSettings(environment);
+}
+
+// The settings of the environment: its file, and its secrets file over it when there is one
+loadSettings :: (environment: string) -> AppSettings, error {
+    folder, found := os.getEnv("APP_SETTINGS_FOLDER");
+    if !found || folder == "" { folder = "config"; }
+    loaded: AppSettings;
+    options := json.Options{strict: true};   // An unknown key is an error, so a misspelled one is found
+
+    path := sprint("%/appSettings.%.toml", folder, environment);
+    text, err := os.readFile(path as os.Path);
+    if err != null { return loaded, errors.make("Can't read the settings of the environment %: %", environment, err.message); }
+    err = toml.decodeInto(text, &loaded, options);
+    if err != null { return loaded, errors.make("%: %", path, err.message); }
+
+    secretsPath := sprint("%/appSettings.%.secrets.toml", folder, environment);
+    if os.fileExists(secretsPath as os.Path) {
+        secrets, err2 := os.readFile(secretsPath as os.Path);
+        if err2 != null { return loaded, err2; }
+        err2 = toml.decodeInto(secrets, &loaded, options);
+        if err2 != null { return loaded, errors.make("%: %", secretsPath, err2.message); }
+    }
+    problems := check(loaded);
+    if problems.count > 0 {
+        message := newStringBuilder();
+        message.add("The settings of the environment % aren't complete (%, or %):", environment, path, secretsPath);
+        for problem in problems { message.add("\n  - %", problem); }
+        return loaded, errors.make(message.toString());
+    }
+    return loaded, null;
+}
+
+// What is missing in the settings, so the service says it when it starts instead of when a request needs it
+check :: (settings: AppSettings) -> [..]string {
+    problems: [..]string;
+    if settings.connectionString == ""   { problems.add("connectionString is missing"); }
+    if settings.owner.email == ""        { problems.add("[owner] email is missing"); }
+    if settings.computicket.url == ""    { problems.add("[computicket] url is missing"); }
+    if settings.computicket.siteId == "" { problems.add("[computicket] siteId is missing"); }
+    return problems;
+}

@@ -1,0 +1,26 @@
+namespace tests;
+
+// A pretend Computicket, so the tests sign in without the real one: the PIN 1234 is right for every email, and with
+// the PIN "down" it fails
+
+import web;
+import errors;
+
+ComputicketSession :: struct {
+    @embed base: web.Session;
+}
+
+pretendComputicket :: () -> *web.Router<ComputicketSession> {
+    root := web.newRouter(ComputicketSession{});
+    root.handle(.post, authenticate, path: "/auth/authenticate");
+    return root;
+}
+
+@web.handler
+authenticate :: (session: *ComputicketSession, identifier: string, password: string) -> bool {
+    site, _ := session.request.header("SiteId");
+    if site != "kbhswc" { throw web.badRequest("No site"); }
+    if password == "down" { throw errors.make("Down"); }
+    if password != "1234" { throw web.notFound("NotFound"); }   // As the real one answers a wrong PIN
+    return true;
+}

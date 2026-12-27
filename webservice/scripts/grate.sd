@@ -1,0 +1,23 @@
+// Applies the migrations of migrations/up that haven't been applied to the database of an environment, in the order of
+// their names. Run from webservice/ with scripts/grate.sh, or saad run scripts/grate.sd
+//
+//     grate [environment]        default: local, the connectionString of config/appSettings.local.toml
+
+import common;
+import dbms.postgres;
+import os;
+use fmt;
+
+main :: () {
+    environment := "local";
+    args := os.args();
+    if args.count > 1 { environment = args[1]; }
+
+    connectionString, err := common.connectionStringOf(environment);
+    if err != null { common.fail(err.message); }
+    conn, err2 := postgres.connect(connectionString);
+    if err2 != null { common.fail(sprint("Can't connect to the database of %: %", environment, err2.message)); }
+    err3 := common.applyMigrations(&conn, "migrations/up");
+    if err3 != null { common.fail(err3.message); }
+    conn.close();
+}
