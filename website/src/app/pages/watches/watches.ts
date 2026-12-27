@@ -14,7 +14,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { failureText } from '../../api/errors';
-import { Api, OpenDay, TimesView, WatchView } from '../../api/generated';
+import { Api, OpenDay, OpenTime, TimesView, UsualTime, WatchView } from '../../api/generated';
 import { Auth } from '../../auth/auth';
 import { DatePicker } from '../../ui/date-picker';
 
@@ -24,30 +24,24 @@ const BOOKING_URL = 'https://computicket.dk/kbhswc/booking?organizers=103829';
 /** How often the free times are read again while the page is open. */
 const REFRESH_MS = 30_000;
 
-/** A time of the day that can be chosen. freeSpots is only known of a time that is open for booking. */
+/** A time of the day that can be watched. */
 export interface Choice {
   startTime: string;
   endTime?: string;
-  freeSpots?: number;
 }
 
 /**
- * The times to choose from on a day: those KAI has open, or the usual ones when it hasn't opened the day. A time that is
- * watched is there in any case, so it can be taken off again.
+ * The times to choose from on a day KAI hasn't opened: the usual ones, and those that are watched already, so they can be
+ * taken off again.
  */
-export function choicesOf(day: string, times: TimesView, watched: string[]): Choice[] {
-  const choices: Choice[] = [...(times.open.find((o) => o.day === day)?.times ?? times.usual)];
-  for (const startTime of watched) {
-    if (choices.some((c) => c.startTime === startTime)) continue;
-    choices.push({
-      startTime,
-      endTime: times.usual.find((u) => u.startTime === startTime)?.endTime,
-    });
-  }
-  return choices.sort((a, b) => a.startTime.localeCompare(b.startTime));
+export function choicesOf(usual: UsualTime[], watched: string[]): Choice[] {
+  const others = watched.filter((w) => !usual.some((u) => u.startTime === w));
+  return [...usual, ...others.map((startTime) => ({ startTime }))].sort((a, b) =>
+    a.startTime.localeCompare(b.startTime),
+  );
 }
 
-/** The days KAI has open, the times to watch, and the watch list. */
+/** The times to watch on a day KAI hasn't opened, the watch list, and for information the days it has. */
 @Component({
   selector: 'app-watches',
   imports: [DatePicker, DatePipe, FormsModule],
@@ -76,10 +70,9 @@ export class Watches {
   /** The day that is chosen, and the start times that are chosen on it. */
   protected readonly day = signal('');
   protected readonly chosen = signal<string[]>([]);
-  protected readonly choices = computed(() => {
-    const times = this.times();
-    return times ? choicesOf(this.day(), times, this.watchedOn(this.day())) : [];
-  });
+  protected readonly choices = computed(() =>
+    choicesOf(this.times()?.usual ?? [], this.watchedOn(this.day())),
+  );
 
   protected readonly busy = signal(false);
   protected readonly failure = signal('');
@@ -98,14 +91,14 @@ export class Watches {
     this.chosen.set(this.watchedOn(day));
   }
 
-  /** A day that isn't the one in the date field, so the field is emptied. */
-  protected chooseOpenDay(day: string): void {
+  /** Chooses a day that isn't the one in the date field, or none, so the field is emptied. */
+  private leaveField(day: string): void {
     this.datePicker().clear();
     this.chooseDay(day);
   }
 
   protected change(watch: WatchView): void {
-    this.chooseOpenDay(watch.day);
+    this.leaveField(watch.day);
     afterNextRender(() => this.legend()?.nativeElement.focus(), { injector: this.injector });
   }
 
@@ -124,19 +117,20 @@ export class Watches {
       this.failure.set('Vælg en gyldig dato');
       return;
     }
+    if (this.isOpen(this.day())) return;
     if (!this.chosen().length) {
       this.failure.set('Vælg mindst én tid');
       return;
     }
     const watch = { day: this.day(), startTimes: this.chosen() };
     // Last, as the choice goes away when it is on the list
-    if (await this.run(() => firstValueFrom(this.api.saveWatch(watch)))) this.chooseOpenDay('');
+    if (await this.run(() => firstValueFrom(this.api.saveWatch(watch)))) this.leaveField('');
   }
 
   protected async remove(watch: WatchView): Promise<void> {
     const removed = { day: watch.day, startTimes: [] };
     const done = await this.run(() => firstValueFrom(this.api.saveWatch(removed)));
-    if (done && this.day() === watch.day) this.chooseOpenDay('');
+    if (done && this.day() === watch.day) this.leaveField('');
   }
 
   protected signOut(): void {
@@ -151,13 +145,8 @@ export class Watches {
     return this.watchedOn(day).length > 0;
   }
 
-  protected freeSpots(open: OpenDay): number {
-    return open.times.reduce((sum, t) => sum + t.freeSpots, 0);
-  }
-
-  protected spotsText(free: number): string {
-    if (!free) return 'Optaget';
-    return free === 1 ? '1 ledig' : `${free} ledige`;
+  protected freeTimes(open: OpenDay): OpenTime[] {
+    return open.times.filter((t) => t.freeSpots > 0);
   }
 
   /** e.g 07:00, 09:30 og 16:40 */

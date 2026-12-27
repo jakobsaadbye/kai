@@ -1,135 +1,145 @@
-<header class="bar">
-  <strong>Kai+</strong>
-  <span class="user">
-    <span class="name">{{ user()?.name || user()?.email }}</span>
-    <button class="function-link" type="button" (click)="signOut()">Log af</button>
-  </span>
+<header class="hero">
+  <div class="bar">
+    <strong>Kai+</strong>
+    <span class="user">
+      <span class="name">{{ user()?.name || user()?.email }}</span>
+      <button class="function-link" type="button" (click)="signOut()">Log af</button>
+    </span>
+  </div>
+  <div class="hero-text">
+    <h1>Hvornår vil du i KAI Wellness?</h1>
+    <p class="font-lead">
+      Vælg en dag, som KAI ikke har åbnet endnu. Du får en mail til {{ user()?.email }}, når der er
+      en ledig tid.
+    </p>
+  </div>
 </header>
 
-<main class="page">
-  <h1>Hvornår vil du i KAI Wellness?</h1>
-  <p class="font-lead">
-    Vælg de tider, der passer dig. Du får en mail til {{ user()?.email }}, når en af dem bliver
-    ledig.
-  </p>
-
-  @if (failure(); as message) {
-    <div class="alert alert-error alert--paragraph mt-6" role="alert">
-      <div class="alert-body">
-        <p class="alert-text">{{ message }}</p>
-      </div>
-    </div>
-  }
-
-  <section class="mt-7" aria-labelledby="open">
-    <h2 id="open">Åbne dage hos KAI</h2>
-    @if (times(); as t) {
-      <div class="days">
-        @for (open of t.open; track open.day) {
-          <button
-            type="button"
-            class="choice"
-            [attr.aria-pressed]="open.day === day()"
-            (click)="chooseOpenDay(open.day)"
-          >
-            <strong>{{ open.day | date: 'EEE d. MMM' }}</strong>
-            <span [class.free]="freeSpots(open)">{{ spotsText(freeSpots(open)) }}</span>
-          </button>
-        } @empty {
-          <p>KAI har ingen åbne dage lige nu.</p>
-        }
-      </div>
-    }
-    <p class="mt-4"><a [href]="bookingUrl">Gå til KAI's billetside</a></p>
-  </section>
-
-  <form novalidate (ngSubmit)="save()">
-    <div class="form-group">
-      <label class="form-label" for="day">Eller vælg en anden dag</label>
-      <span class="form-hint" id="day-hint"
-        >Skriv datoen som dd/mm/åååå, eller vælg i kalenderen</span
-      >
-      <app-date-picker
-        inputId="day"
-        describedBy="day-hint"
-        [min]="today"
-        (picked)="chooseDay($event)"
-      />
-    </div>
-
-    @if (day() && times()) {
-      <fieldset class="times mt-6">
-        <legend #legend tabindex="-1">{{ day() | date: dayFormat }}</legend>
-        @if (!isOpen(day())) {
-          <p>KAI har ikke åbnet for dagen endnu. Her er de tider, de plejer at have.</p>
-        }
-        <button class="function-link" type="button" (click)="chooseAll()">Vælg alle</button>
-        <div class="slots">
-          @for (time of choices(); track time.startTime) {
-            <label class="choice">
-              <input
-                type="checkbox"
-                [checked]="chosen().includes(time.startTime)"
-                (change)="toggle(time.startTime)"
-              />
-              <strong>{{ time.startTime }}{{ time.endTime ? '–' + time.endTime : '' }}</strong>
-              @if (time.freeSpots !== undefined) {
-                <span [class.free]="time.freeSpots">{{ spotsText(time.freeSpots) }}</span>
-              }
-            </label>
-          }
+<main class="columns">
+  <div>
+    @if (failure(); as message) {
+      <div class="alert alert-error alert--paragraph rise" role="alert">
+        <div class="alert-body">
+          <p class="alert-text">{{ message }}</p>
         </div>
-        <button class="button button-primary mt-6" type="submit">
-          {{ isWatched(day()) ? 'Gem ændringer' : 'Overvåg' }}
-        </button>
-      </fieldset>
+      </div>
     }
-  </form>
 
-  <section class="mt-9" aria-labelledby="watches">
-    <h2 id="watches">Din overvågningsliste</h2>
-    @if (watches(); as list) {
-      <ul class="watches">
-        @for (watch of list; track watch.day) {
-          <li>
-            <div>
-              <strong>{{ watch.day | date: dayFormat }}</strong>
-              <span>Kl. {{ listText(watch.startTimes) }}</span>
-              @if (watch.freeTimes.length) {
-                <a class="free" [href]="bookingUrl">
-                  Ledig kl. {{ listText(watch.freeTimes) }}. Book nu
-                </a>
-              } @else {
-                <span class="waiting">{{
-                  isOpen(watch.day)
-                    ? 'Alt er optaget lige nu'
-                    : 'KAI har ikke åbnet for dagen endnu'
-                }}</span>
+    <form class="rise" novalidate (ngSubmit)="save()">
+      <div class="form-group">
+        <label class="form-label" for="day">Dato</label>
+        <span class="form-hint" id="day-hint"
+          >Skriv datoen som dd/mm/åååå, eller vælg i kalenderen</span
+        >
+        <app-date-picker
+          inputId="day"
+          describedBy="day-hint"
+          [min]="today"
+          (picked)="chooseDay($event)"
+        />
+      </div>
+
+      @if (day() && times()) {
+        @if (isOpen(day())) {
+          <p class="rise mt-5" role="status">
+            KAI har allerede åbnet for {{ day() | date: dayFormat }}.
+            <a [href]="bookingUrl">Se tiderne på billetsiden</a>
+          </p>
+        } @else {
+          <fieldset class="times mt-6">
+            <legend #legend tabindex="-1">{{ day() | date: dayFormat }}</legend>
+            <button class="function-link" type="button" (click)="chooseAll()">Vælg alle</button>
+            <div class="slots">
+              @for (time of choices(); track time.startTime) {
+                <label class="slot">
+                  <input
+                    type="checkbox"
+                    [checked]="chosen().includes(time.startTime)"
+                    (change)="toggle(time.startTime)"
+                  />
+                  <strong>{{ time.startTime }}</strong>
+                  @if (time.endTime) {
+                    <span>til {{ time.endTime }}</span>
+                  }
+                </label>
               }
             </div>
-            <div class="actions">
-              <button
-                class="function-link"
-                type="button"
-                [attr.aria-label]="'Ret ' + (watch.day | date: dayFormat)"
-                (click)="change(watch)"
-              >
-                Ret
-              </button>
-              <button
-                class="function-link"
-                type="button"
-                [attr.aria-label]="'Fjern ' + (watch.day | date: dayFormat)"
-                (click)="remove(watch)"
-              >
-                Fjern
-              </button>
-            </div>
-          </li>
-        } @empty {
-          <li>Du overvåger ingen tider endnu.</li>
+            <button class="button button-primary mt-6" type="submit">
+              {{ isWatched(day()) ? 'Gem ændringer' : 'Overvåg' }}
+            </button>
+          </fieldset>
         }
-      </ul>
+      }
+    </form>
+
+    <section class="rise mt-8" aria-labelledby="watches">
+      <h2 id="watches">Din overvågningsliste</h2>
+      @if (watches(); as list) {
+        <ul class="watches">
+          @for (watch of list; track watch.day) {
+            <li animate.enter="arrive" animate.leave="depart">
+              <div>
+                <strong>{{ watch.day | date: dayFormat }}</strong>
+                <span>Kl. {{ listText(watch.startTimes) }}</span>
+                @if (watch.freeTimes.length) {
+                  <a class="free" [href]="bookingUrl">
+                    Ledig kl. {{ listText(watch.freeTimes) }}. Book nu
+                  </a>
+                } @else {
+                  <span>{{
+                    isOpen(watch.day)
+                      ? 'KAI har åbnet, men alt er optaget'
+                      : 'Venter på, at KAI åbner'
+                  }}</span>
+                }
+              </div>
+              <div class="actions">
+                @if (!isOpen(watch.day)) {
+                  <button
+                    class="function-link"
+                    type="button"
+                    [attr.aria-label]="'Ret ' + (watch.day | date: dayFormat)"
+                    (click)="change(watch)"
+                  >
+                    Ret
+                  </button>
+                }
+                <button
+                  class="function-link"
+                  type="button"
+                  [attr.aria-label]="'Fjern ' + (watch.day | date: dayFormat)"
+                  (click)="remove(watch)"
+                >
+                  Fjern
+                </button>
+              </div>
+            </li>
+          } @empty {
+            <li>Du overvåger ingen tider endnu.</li>
+          }
+        </ul>
+      }
+    </section>
+  </div>
+
+  <aside class="rise" aria-labelledby="open">
+    <h2 id="open">Åbent hos KAI nu</h2>
+    @if (times(); as t) {
+      <dl>
+        @for (open of t.open; track open.day) {
+          <div>
+            <dt>{{ open.day | date: 'EEE d. MMM' }}</dt>
+            @for (time of freeTimes(open); track time.startTime) {
+              <dd class="free">{{ time.startTime }} · {{ time.freeSpots }} ledige</dd>
+            } @empty {
+              <dd>Optaget</dd>
+            }
+          </div>
+        } @empty {
+          <div><dt>Ingen dage lige nu</dt></div>
+        }
+      </dl>
     }
-  </section>
+    <a [href]="bookingUrl">Gå til KAIs billetside</a>
+  </aside>
 </main>

@@ -13,7 +13,13 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env['CI'],
   reporter: 'list',
-  use: { baseURL: url, trace: 'off', timezoneId: 'Europe/Copenhagen' },
+  use: {
+    baseURL: url,
+    trace: 'off',
+    timezoneId: 'Europe/Copenhagen',
+    // Without the animations, so nothing is checked while it fades in
+    contextOptions: { reducedMotion: 'reduce' },
+  },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
     { name: 'phone', use: { ...devices['Pixel 7'], viewport: { width: 375, height: 812 } } },

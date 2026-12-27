@@ -1,6 +1,6 @@
 # Website
 
-The website of Kai+: sign in, see the days KAI Wellness has open, and choose the times to watch. Angular, on the forms and date picker of
+The website of Kai+: sign in, choose the times to watch on a day KAI Wellness has not opened yet, and see the days it has. Angular, on the forms and date picker of
 [Det Fælles Designsystem](https://designsystem.dk) (`dkfds`). It is unofficial, and says so where the user signs in.
 
 ```bash

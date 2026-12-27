@@ -17,12 +17,12 @@ const inDays = (days: number) =>
 
 /**
  * Answers from memory, so the website runs without the service. Any email signs in, with the PIN 1234. KAI has opened
- * the next three days and one a week later, and only the third day has free spots, at 16:40.
+ * the next three days and one a week later. Only the third day has free spots, at 16:40, and is watched already.
  */
 @Injectable()
 export class MockApi extends Api {
   private user: UserView | null = null;
-  private readonly watched = new Map<string, string[]>();
+  private readonly watched = new Map([[inDays(3), ['16:40']]]);
 
   private ok<T>(value: T): Observable<T> {
     return of(structuredClone(value)).pipe(delay(60));

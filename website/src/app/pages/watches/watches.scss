@@ -3,8 +3,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding: 16px 24px;
-  border-bottom: 1px solid #dcdcdc;
 }
 
 .user {
@@ -24,25 +22,47 @@
   flex-shrink: 0;
 }
 
-.days,
+.columns {
+  display: grid;
+  gap: 48px;
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+
+  @media (min-width: 900px) {
+    grid-template-columns: 1fr 300px;
+    align-items: start;
+    gap: 72px;
+  }
+}
+
 .slots {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
   gap: 8px;
   margin: 16px 0 0;
 }
 
-// A day or a time that can be chosen
-.choice {
+// A time that can be chosen
+.slot {
   position: relative;
-  padding: 8px 12px;
+  padding: 10px 12px;
   border: 1px solid #747474;
   border-radius: 6px;
   background: #fff;
-  color: #1a1a1a;
-  font: inherit;
-  text-align: left;
   cursor: pointer;
+  transition:
+    transform 0.12s,
+    background-color 0.12s,
+    color 0.12s,
+    box-shadow 0.12s;
+  animation: pop 0.3s backwards cubic-bezier(0.2, 1.4, 0.4, 1);
+
+  @for $i from 2 through 8 {
+    &:nth-child(#{$i}) {
+      animation-delay: #{($i - 1) * 0.04}s;
+    }
+  }
 
   // Over the whole label, so it is what is pressed and focused
   input {
@@ -53,24 +73,45 @@
     cursor: pointer;
   }
 
-  &:hover {
-    border-color: #0b2a63;
+  &::after {
+    content: '';
+    position: absolute;
+    top: 14px;
+    right: 12px;
+    width: 6px;
+    height: 12px;
+    border: solid #fff;
+    border-width: 0 2.5px 2.5px 0;
+    transform: rotate(45deg) scale(0);
+    transition: transform 0.2s cubic-bezier(0.2, 1.8, 0.4, 1);
   }
 
-  &:focus-visible,
+  &:hover {
+    border-color: var(--navy);
+    box-shadow: 0 4px 12px rgb(0 12 46 / 18%);
+    transform: translateY(-2px);
+  }
+
+  &:active {
+    transform: scale(0.95);
+  }
+
   &:has(input:focus-visible) {
-    outline: 3px solid #0b2a63;
+    outline: 3px solid var(--navy);
     outline-offset: 2px;
   }
 
-  &[aria-pressed='true'],
   &:has(input:checked) {
-    border-color: #0b2a63;
-    background: #0b2a63;
+    border-color: var(--navy);
+    background: var(--navy);
     color: #fff;
 
     span {
       color: #fff;
+    }
+
+    &::after {
+      transform: rotate(45deg) scale(1);
     }
   }
 }
@@ -83,10 +124,6 @@
   legend {
     padding: 0;
     font-weight: 600;
-  }
-
-  p {
-    margin: 4px 0 8px;
   }
 }
 
@@ -104,10 +141,6 @@
     padding: 16px 0;
     border-top: 1px solid #dcdcdc;
   }
-
-  .waiting {
-    color: #6b6b6b;
-  }
 }
 
 .actions {
@@ -116,7 +149,7 @@
   gap: 16px;
 }
 
-.choice,
+.slot,
 .watches {
   strong,
   span {
@@ -126,16 +159,79 @@
   span {
     color: #595959;
   }
+}
 
-  .free {
-    color: #1a6b2f;
-    font-weight: 600;
+.free {
+  color: #1a6b2f;
+  font-weight: 600;
+}
+
+aside {
+  padding: 24px;
+  border-radius: 6px;
+  background: #f4f5f7;
+
+  h2 {
+    margin: 0;
+    font-size: 20px;
+    line-height: 28px;
+  }
+
+  dl {
+    margin: 12px 0 16px;
+
+    div {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      padding: 8px 0;
+      border-bottom: 1px solid #dcdcdc;
+    }
+  }
+
+  dt {
+    font-weight: 400;
+  }
+
+  dd {
+    grid-column: 2;
+    margin: 0;
+    text-align: right;
   }
 }
 
 legend,
-strong {
+strong,
+dt {
   &::first-letter {
     text-transform: uppercase;
+  }
+}
+
+.arrive {
+  animation: arrive 0.35s cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+
+.depart {
+  animation: depart 0.2s forwards ease-in;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+
+@keyframes depart {
+  to {
+    opacity: 0;
+    transform: translateX(24px);
   }
 }
