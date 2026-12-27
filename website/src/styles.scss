@@ -57,6 +57,13 @@
     format('woff2');
 }
 
+// Square corners, as Computicket and Københavns Kommune have. The design system has no setting for it
+*,
+::before,
+::after {
+  border-radius: 0 !important;
+}
+
 :root {
   --navy: #000c2e;
 }
@@ -141,6 +148,22 @@
 
   &:active {
     transform: scale(0.96);
+  }
+}
+
+// A day in the calendar that is optaget
+.date-picker__calendar {
+  .taken {
+    color: #6b6b6b;
+    text-decoration: line-through;
+    cursor: not-allowed;
+  }
+
+  &:has(.taken)::after {
+    content: 'Overstregede dage er optaget';
+    display: block;
+    padding: 8px;
+    font-size: 14px;
   }
 }
 

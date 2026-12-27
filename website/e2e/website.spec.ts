@@ -52,6 +52,18 @@ test('all times but the last of a day are watched, changed and removed', async (
   await page.getByRole('button', { name: /kalender/i }).click();
   // The days before today can't be picked
   await expect(page.locator('button[data-value="2027-01-09"]')).toBeDisabled();
+  // Nor those that are optaget, but the arrow keys still move over them
+  const taken = page.getByRole('button', { name: /11.*januar.*optaget/ });
+  await taken.click({ force: true });
+  await expect(page.locator('#day')).toHaveValue('');
+  await taken.press('ArrowLeft');
+  await expect(page.locator('button[data-value="2027-01-10"]')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(taken).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#day')).toHaveValue('');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('button[data-value="2027-01-12"]')).toBeFocused();
   await expectAccessible(page);
   await page.locator('button[data-value="2027-01-16"]').click();
   await page.getByRole('button', { name: 'Vælg alle' }).click();

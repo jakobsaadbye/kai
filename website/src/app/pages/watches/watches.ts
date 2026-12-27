@@ -74,6 +74,11 @@ export class Watches {
     choicesOf(this.times()?.usual ?? [], this.watchedOn(this.day())),
   );
 
+  /** The open days without a free time. */
+  protected readonly fullDays = computed(() =>
+    (this.times()?.open ?? []).filter((o) => !this.freeTimes(o).length).map((o) => o.day),
+  );
+
   protected readonly busy = signal(false);
   protected readonly failure = signal('');
   private readonly datePicker = viewChild.required(DatePicker);

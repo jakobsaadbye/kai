@@ -35,6 +35,7 @@
           inputId="day"
           describedBy="day-hint"
           [min]="today"
+          [taken]="fullDays()"
           (picked)="chooseDay($event)"
         />
       </div>
