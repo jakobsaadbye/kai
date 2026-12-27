@@ -53,3 +53,25 @@ A thread asks Computicket for the times of KAI every 30 seconds, but only while 
 it fails. A time that opens within a wish is mailed once, and again if it is taken and opens later (`src/monitoring`).
 `GET /health` tells whether it works. Computicket's `robots.txt` asks robots to stay away, so ask them before running it
 for good.
+
+## Deploying
+
+Each push to `main` is deployed to https://kaiplus.saadbye.dk by GitHub Actions (`.github/workflows/deploy.yml`, with
+`scripts/deploy.sd`): it builds everything, copies it to the server, applies the migrations and restarts the service.
+The server only runs it, so 1 GB of memory is enough: Postgres, the service `kaiplus` in systemd, and Caddy with HTTPS.
+
+A new server is set up once, on Ubuntu 24.04 for x64, as root, when the address points at it:
+
+```bash
+git clone https://github.com/jakobsaadbye/kai.git
+bash kai/webservice/deploy/production/setup.sh kaiplus.saadbye.dk
+```
+
+It ends with the secrets to add in GitHub, in the environment `production`. To change one later, change it there and run
+the workflow Deploy again.
+
+| | |
+|---|---|
+| The log | `journalctl -u kaiplus -f` |
+| Is it well? | https://kaiplus.saadbye.dk/health: `monitoring` is `failing` when Computicket or the mail service fails |
+| A backup | `sudo -u postgres pg_dump kaiplus > kaiplus.sql` |

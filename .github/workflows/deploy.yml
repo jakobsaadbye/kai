@@ -1,0 +1,71 @@
+# Deploys main to the server of Kai+ (webservice/scripts/deploy.sd). It doesn't wait for the checks of main: they run
+# beside it. Set up the server with webservice/deploy/production/setup.sh; it says which secrets to add to the
+# environment production of the repository (Settings, Environments). Each deploy writes them to the server.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    paths: ["webservice/**", "website/**", ".github/workflows/deploy.yml", "!**/*.md"]
+  workflow_dispatch:
+
+# One deploy at a time, the newest last
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: webservice
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    # The Ubuntu of the server, so the service finds the same libssl and libpq there
+    runs-on: ubuntu-24.04
+    environment:
+      name: production
+      url: https://kaiplus.saadbye.dk
+    env:
+      DEPLOY_HOST: deploy@kaiplus.saadbye.dk
+    steps:
+      - name: Is the server set up?
+        id: ready
+        working-directory: .
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_HOST_KEY: ${{ secrets.SSH_HOST_KEY }}
+        run: |
+          if [ -z "$SSH_KEY" ] || [ -z "$SSH_HOST_KEY" ]; then
+            echo "::notice::Not deployed: add the secrets SSH_KEY and SSH_HOST_KEY to the environment production (see webservice/deploy/production/setup.sh)"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$SSH_HOST_KEY" >> ~/.ssh/known_hosts
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - if: steps.ready.outputs.ready == 'true'
+        uses: actions/checkout@v5
+      - if: steps.ready.outputs.ready == 'true'
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - if: steps.ready.outputs.ready == 'true'
+        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends libpq-dev libssl-dev
+      - if: steps.ready.outputs.ready == 'true'
+        uses: actions/cache@v4
+        with:
+          path: webservice/.saad
+          key: saad-${{ hashFiles('webservice/SAAD_COMMIT') }}
+      - if: steps.ready.outputs.ready == 'true'
+        run: scripts/deploy.sh
+        env:
+          OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+          MAIL_API_KEY: ${{ secrets.MAIL_API_KEY }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}

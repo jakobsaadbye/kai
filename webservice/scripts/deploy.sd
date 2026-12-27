@@ -1,0 +1,97 @@
+// Deploys what is checked out to the server of Kai+: builds the website and the service, copies them to the server,
+// applies the migrations there and restarts the service. Run from webservice/ with scripts/deploy.sh. The server is set
+// up once with deploy/production/setup.sh.
+//
+//     DEPLOY_HOST=deploy@kaiplus.saadbye.dk deploy
+//
+// The settings that aren't in git come from the environment, in GitHub the secrets of the environment production:
+// OWNER_EMAIL, and MAIL_API_KEY and MAIL_FROM. Each deploy writes them to the secrets file of the server, with
+// kaiplus-secrets, next to the database password that setup.sh made there, which never leaves it.
+//
+// On the server, in /srv/kaiplus:
+//     webservice/main, webservice/grate, webservice/migrations/up, webservice/config/appSettings.production.toml
+//     webservice/config/appSettings.production.secrets.toml        written by kaiplus-secrets on the server, never copied
+//     website        the built website, with a .gz next to each text file
+
+import os;
+use fmt;
+
+// The settings that come from the environment
+Required :: ["OWNER_EMAIL"];
+Optional :: ["MAIL_API_KEY", "MAIL_FROM"];
+
+// They are given to the server in this file, only readable by its owner, and removed again
+SettingsFile :: "build/production-settings";
+
+// Where the files are put together before they are copied, as they are laid out on the server
+Staging :: "build/production";
+
+main :: () {
+    host, found := os.getEnv("DEPLOY_HOST");
+    if !found || host == "" { fail("DEPLOY_HOST is missing, e.g DEPLOY_HOST=deploy@kaiplus.saadbye.dk"); }
+
+    // All of them, before anything is built
+    settings := newStringBuilder();
+    for name in Required {
+        value := setting(name);
+        if value == "" { fail(sprint("% is missing in the environment production of GitHub", name)); }
+        settings.add("%=%\n", name, value);
+    }
+    for name in Optional {
+        value := setting(name);
+        if value == "" { print("== % isn't set, so the mails are only written to the log", name); }
+        settings.add("%=%\n", name, value);
+    }
+
+    step("Building the website", "cd ../website && npm ci --no-audit --no-fund && npm run build");
+    step("Gzipping its text files",
+         "find ../website/dist/website/browser -type f \\( -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.svg' \\) -exec gzip -k -9 -f {} \\;");
+    step("Building the service and grate",
+         "bash -c 'source scripts/saad.sh && build_program main.sd build/main && build_program scripts/grate.sd build/grate'");
+
+    s := Staging;
+    step("Putting the files together",
+         sprint("rm -rf % && mkdir -p %/webservice/config %/webservice/migrations && cp build/main build/grate %/webservice/ && cp -r migrations/up %/webservice/migrations/ && cp config/appSettings.production.toml %/webservice/config/ && cp -r ../website/dist/website/browser %/website",
+                s, s, s, s, s, s, s));
+
+    // The secrets file is the server's own: --delete leaves it, as it is excluded
+    step(sprint("Copying them to %", host),
+         sprint("rsync -rlptz --delete --exclude='*.secrets.toml' %/ %:/srv/kaiplus/", Staging, host));
+
+    // Never on a command line, and never printed
+    step("Making the settings file", sprint("rm -f % && umask 077 && : > %", SettingsFile, SettingsFile));
+    err := os.writeFile(SettingsFile as os.Path, settings.toString());
+    if err != null { fail(err.message); }
+    code := os.run(sprint("ssh % 'sudo /usr/local/bin/kaiplus-secrets' < %", host, SettingsFile));
+    os.removeFile(SettingsFile as os.Path);
+    if code != 0 { fail("Writing the settings on the server failed"); }
+    print("== Wrote the settings on the server");
+
+    step("Applying the migrations", sprint("ssh % 'cd /srv/kaiplus/webservice && sudo -u kaiplus /srv/kaiplus/webservice/grate production'", host));
+    step("Restarting the service", sprint("ssh % 'sudo /usr/bin/systemctl restart kaiplus'", host));
+
+    // It answers when it started with complete settings
+    step("Checking that it answers",
+         sprint("ssh % 'for i in $(seq 1 20); do curl -fsS http://127.0.0.1:3000/health && exit 0; sleep 1; done; sudo /usr/bin/journalctl -u kaiplus -n 30 --no-pager; exit 1'", host));
+    print("\nDeployed");
+}
+
+// The value of a setting, or an empty text
+setting :: (name: string) -> string {
+    value, found := os.getEnv(name);
+    if !found { return ""; }
+    if value.trim().indexOf("\n") >= 0 { fail(sprint("% has more than one line", name)); }
+    return value.trim();
+}
+
+// Runs a command of a step, and stops the deploy when it fails
+step :: (name: string, command: string) {
+    print("== %", name);
+    code := os.run(command);
+    if code != 0 { fail(sprint("% failed (exit code %)", name, code)); }
+}
+
+fail :: (message: string) {
+    print("deploy: %", message);
+    os.exit(1);
+}

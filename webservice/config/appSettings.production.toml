@@ -1,14 +1,16 @@
-# The settings of the service on the server, in Docker (deploy/). The owner and the mail service are in
-# appSettings.production.secrets.toml, which isn't in git
+# The settings of https://kaiplus.saadbye.dk: what is on main, deployed on each push. The rest of them are in
+# appSettings.production.secrets.toml on the server, which isn't in git: its connectionString is made there by
+# deploy/production/setup.sh, and its owner and mail service come from the environment production of the repository in
+# GitHub with each deploy.
 
-connectionString = "host=database dbname=kai user=postgres"   # The password is PGPASSWORD, of deploy/.env
+connectionString = ""
 secureCookies = true
 developmentSignIn = false
-appFolder = "website"
+appFolder = "../website"      # Built by scripts/deploy.sd
 
 [monitoring]
 seconds = 30
 
-[logging]                     # Docker keeps the log: docker compose logs service
+[logging]                     # To the terminal only: systemd keeps it (journalctl -u kaiplus)
 console = true
 folder = ""

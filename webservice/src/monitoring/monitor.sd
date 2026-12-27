@@ -6,8 +6,8 @@ namespace monitoring;
 //     there are, and not at all when no wish is waiting. While it fails it is asked less often.
 //   - A time that opens within a wish is kept in free_times, so it is mailed once. When it is taken it gets a gone_at,
 //     and is mailed again if it opens again.
-//   - std/http waits for an answer without a timeout, so a second thread ends the service when a check hangs. Docker
-//     starts it again (restart: in deploy/compose.yml).
+//   - std/http waits for an answer without a timeout, so a second thread ends the service when a check hangs. systemd
+//     starts it again (Restart= in deploy/production/setup.sh).
 
 import os;
 import dbms;
