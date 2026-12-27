@@ -5,6 +5,13 @@ const BOOKING_URL = 'https://computicket.dk/kbhswc/booking?organizers=103829';
 
 async function signIn(page: Page) {
   await page.goto('/');
+  // One border in focus, not a second one outside it
+  await page.getByLabel('E-mail').focus();
+  await expect(page.getByLabel('E-mail')).toHaveCSS('outline-color', 'rgba(0, 0, 0, 0)');
+  await expect(page.getByLabel('E-mail')).toHaveCSS(
+    'box-shadow',
+    'rgb(44, 45, 48) 0px 0px 0px 1px',
+  );
   await page.getByLabel('E-mail').fill('eva@example.dk');
   await page.getByLabel('Pinkode').fill('1234');
   await page.getByRole('button', { name: 'Log ind' }).click();

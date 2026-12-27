@@ -68,6 +68,19 @@
   --navy: #000c2e;
 }
 
+// One border as Computicket's fields have, which gets thicker in focus, in place of a second one outside it
+.form-input {
+  border-color: #949494;
+
+  &:focus {
+    border-color: #2c2d30;
+    box-shadow: 0 0 0 1px #2c2d30;
+    // Only seen in Windows' high contrast, where shadows are not
+    outline: 2px solid transparent;
+    outline-offset: 0;
+  }
+}
+
 .page {
   max-width: 1000px;
   margin: 0 auto;
