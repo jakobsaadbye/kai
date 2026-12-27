@@ -91,6 +91,14 @@
   max-width: 600px;
 }
 
+// The logo and the name beside it
+.brand {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.4em;
+}
+
 // The top of a page, with waves at its lower edge
 .hero {
   position: relative;

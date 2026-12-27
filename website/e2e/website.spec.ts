@@ -5,6 +5,9 @@ const BOOKING_URL = 'https://computicket.dk/kbhswc/booking?organizers=103829';
 
 async function signIn(page: Page) {
   await page.goto('/');
+  const logo = page.locator('.brand img');
+  await expect(logo).toBeVisible();
+  expect(await logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   // One border in focus, not a second one outside it
   await page.getByLabel('E-mail').focus();
   await expect(page.getByLabel('E-mail')).toHaveCSS('outline-color', 'rgba(0, 0, 0, 0)');
