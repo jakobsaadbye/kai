@@ -1,6 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" fill="#a9e0ea" />
-  <path d="M9 5v23M20 9.5 9.5 18.5M13.2 15.6 21 28" fill="none" stroke="#000c2e" stroke-width="4.4" />
-  <path d="M0 24q4-3.4 8 0t8 0 8 0 8 0v8H0z" fill="#2a7fb0" />
-  <path d="M25.5 3.5v9M21 8h9" fill="none" stroke="#e4572e" stroke-width="3" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" fill="#a9e0ea" />
+  <!-- KAI: slanted brick towers on a floor of glass by the water, with the plus as the lit opening of the largest -->
+  <path d="M12 42 19 20 27 17 31 42z" fill="#4a5f97" />
+  <path d="M38 42 43 14 50 17 57 42z" fill="#4a5f97" />
+  <path d="M3 42 8 29 17 26 21 42z" fill="#27396b" />
+  <path d="M21 42 17 26 20 28 25 42z" fill="#000c2e" />
+  <path d="M43 42 47 28 55 25 57 42z" fill="#27396b" />
+  <path d="M57 42 55 25 57.5 27 61 42z" fill="#000c2e" />
+  <path d="M17 42 24 10 40 5 43 42z" fill="#27396b" />
+  <path d="M43 42 40 5 44 8 50 42z" fill="#000c2e" />
+  <path d="M22.9 15 40.8 15M21.6 21H41.3M20.3 27H41.8M19 33H42.3M18 38H42.7M6 34H19M48.4 34H56M5 38H20M49.2 38H56.5" stroke="#1b2b57" stroke-width=".9" fill="none" />
+  <path d="M9 37.5 11.7 32 14.4 37.5z" fill="#ffd27a" />
+  <path d="M48.6 37.5 51.2 32 53.8 37.5z" fill="#ffd27a" />
+  <path d="M32 14v18M23 23h18" stroke="#ffd27a" stroke-width="5.6" fill="none" />
+  <path d="M3 42h58v9H3z" fill="#ffd27a" />
+  <path d="M3 42.6h58M10 42v9M17 42v9M24 42v9M32 42v9M40 42v9M47 42v9M54 42v9" stroke="#000c2e" stroke-width="1.2" fill="none" />
+  <path d="M0 51q8-5 16 0t16 0 16 0 16 0v13H0z" fill="#2a7fb0" />
+  <path d="M12 58h12M34 58h18" stroke="#ffd27a" stroke-width="1.6" opacity=".75" />
 </svg>
