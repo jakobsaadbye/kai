@@ -6,11 +6,31 @@ namespace app;
 import dbms;
 import dbms.postgres;
 import config;
+import thread;
+import time;
 
 Service :: struct {
     settings: config.AppSettings;
     pool:     *dbms.Pool;
     log:      Log;   // The terminal and logs/<date>.txt (log.sd)
+    monitor:  Monitor;
+}
+
+// The thread that looks for free times (src/monitoring), and how it goes
+Monitor :: struct {
+    mutex:         thread.Mutex;     // Guards the rest
+    stop:          bool;             // The threads end, e.g when a test is done with the service
+    threads:       [..]thread.Thread;
+    checkingSince: ?time.Time;       // While a check runs
+    failures:      int;              // The checks that failed since the last one that didn't
+    mailFailed:    bool;             // A mail of the last check couldn't be sent
+}
+
+// The time now where KAI is, e.g 2027-01-14 16:05, which sorts as text
+copenhagenNow :: (conn: *dbms.Connection) -> string {
+    // SQL by hand: Postgres knows the time zones, with daylight saving time, wherever the service runs
+    now, _ := conn.queryOne<string>("SELECT to_char(now() AT TIME ZONE 'Europe/Copenhagen', 'YYYY-MM-DD HH24:MI')");
+    return now;
 }
 
 newService :: (settings: config.AppSettings) -> *Service {

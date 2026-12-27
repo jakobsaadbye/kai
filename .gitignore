@@ -1,1 +1,3 @@
 /build
+/deploy/.env
+*.secrets.toml

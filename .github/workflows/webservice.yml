@@ -1,0 +1,44 @@
+name: Webservice
+
+on:
+  pull_request:
+    paths: ["webservice/**", "website/src/app/api/generated/**", ".github/workflows/webservice.yml"]
+  push:
+    branches: [main]
+    paths: ["webservice/**", "website/src/app/api/generated/**", ".github/workflows/webservice.yml"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: webservice
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
+    env:
+      TEST_POSTGRES: host=localhost user=postgres password=postgres
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends libpq-dev libssl-dev
+      - uses: actions/cache@v4
+        with:
+          path: webservice/.saad
+          key: saad-${{ hashFiles('webservice/SAAD_COMMIT') }}
+      - run: scripts/build.sh
+      - run: scripts/test.sh
+      - name: What is generated is what the generators write
+        run: |
+          PGPASSWORD=postgres createdb -h localhost -U postgres kai
+          scripts/generate.sh && scripts/generateApi.sh
+          git add --intent-to-add src/db ../website/src/app/api/generated
+          git diff --exit-code -- src/db ../website/src/app/api/generated || { echo "Run scripts/generate.sh and scripts/generateApi.sh, and commit"; exit 1; }

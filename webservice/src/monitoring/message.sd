@@ -1,0 +1,40 @@
+namespace monitoring;
+
+// The mail about free times
+
+import time;
+use fmt;
+
+// A free time, as the mail tells it
+FreeTimeText :: struct {
+    day:       time.Time;
+    startTime: string;   // e.g 16:40
+    endTime:   string;
+    freeSpots: int;
+}
+
+@private Days :: ["søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"];
+@private Months :: ["januar", "februar", "marts", "april", "maj", "juni", "juli", "august", "september", "oktober", "november", "december"];
+
+// e.g torsdag d. 14. januar
+dayText :: (day: time.Time) -> string {
+    return sprint("% d. %. %", Days[day.weekday() as int], day.day(), Months[day.month() - 1]);
+}
+
+subjectOf :: (times: [..]FreeTimeText) -> string {
+    if times.count > 1 { return sprint("% ledige tider i KAI Wellness", times.count); }
+    return sprint("Ledig tid i KAI Wellness % kl. %", dayText(times[0].day), times[0].startTime);
+}
+
+textOf :: (times: [..]FreeTimeText, bookingUrl: string) -> string {
+    text := newStringBuilder();
+    text.add("Hej\n\nDer er ledige pladser i KAI Wellness:\n\n");
+    for t in times {
+        spots := "pladser";
+        if t.freeSpots == 1 { spots = "plads"; }
+        text.add("- % kl. %-% (% %)\n", dayText(t.day), t.startTime, t.endTime, t.freeSpots, spots);
+    }
+    text.add("\nBook på %\nSkynd dig, pladserne bliver hurtigt taget.\n\n", bookingUrl);
+    text.add("Hilsen Kai+\nDu får mailen, fordi du har ønsket tiden på Kai+, som er en uofficiel side.\n");
+    return text.toString();
+}

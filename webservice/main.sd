@@ -1,4 +1,4 @@
-// The service of the KAI website: the API of the features in src/ at POST http://localhost:3000/rpc/<method>
+// The service of the Kai+ website: the API of the features in src/ at POST http://localhost:3000/rpc/<method>
 // (src/app/rpc.sd), on Postgres
 //
 //     scripts/build.sh run            (see README.md)
@@ -7,6 +7,7 @@
 import os;
 import config;
 import server;
+import monitoring;
 use fmt;
 
 main :: () {
@@ -18,6 +19,7 @@ main :: () {
     if err != null { fail(err); }
     started, err2 := server.start(settings);   // src/server/server.sd
     if err2 != null { fail(err2); }
+    monitoring.startMonitoring(started.service);
     started.service.log.info("The service listens at %, e.g GET /health", address);
     started.root.listenAndServe(address);
 }

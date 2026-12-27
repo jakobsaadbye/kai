@@ -15,12 +15,19 @@ addRoutes :: (api: *Api) {
 Version :: "0.1.0";
 
 Health :: struct {
-    ok:      bool;
-    version: string;
+    ok:         bool;
+    version:    string;
+    monitoring: string;   // off, ok, or failing when Computicket or the mail service fails
 }
 
 // If the service runs, and its version
 @web.handler
 getHealth :: (session: *Session) -> Health {
-    return Health{ok: true, version: Version};
+    monitoring := "ok";
+    service := session.service;
+    service.monitor.mutex.lock();
+    defer service.monitor.mutex.unlock();
+    if service.settings.monitoring.seconds == 0 { monitoring = "off"; }
+    else if service.monitor.failures >= 3 || service.monitor.mailFailed { monitoring = "failing"; }
+    return Health{ok: true, version: Version, monitoring: monitoring};
 }

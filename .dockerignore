@@ -1,0 +1,12 @@
+# Only what deploy/Dockerfile copies, and never a secret
+*
+!website
+!webservice
+website/node_modules
+website/dist
+website/.angular
+website/test-results
+webservice/.saad
+webservice/**/build
+webservice/logs
+**/*.secrets.toml

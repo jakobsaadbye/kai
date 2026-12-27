@@ -1,6 +1,6 @@
 # Website
 
-The website of KAI-vagt: sign in, and wish for a day and time in KAI Wellness. Angular, on the forms and date picker of
+The website of Kai+: sign in, and wish for a day and time in KAI Wellness. Angular, on the forms and date picker of
 [Det Fælles Designsystem](https://designsystem.dk) (`dkfds`). It is unofficial, and says so where the user signs in.
 
 ```bash

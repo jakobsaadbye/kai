@@ -7,6 +7,7 @@ import errors;
 import config;
 import app;
 import encodings.json;
+import time;
 use fmt;
 
 @private
@@ -26,4 +27,63 @@ signIn :: (settings: *config.ComputicketSettings, email: string, pin: string) ->
     // It answers 404 {"message":"NotFound"} when no profile has the email and PIN
     if response.status == 400 || response.status == 401 || response.status == 404 { return false, null; }
     return false, errors.make("Computicket svarer ikke lige nu (status %). Prøv igen senere", response.status, kind: app.Unavailable);
+}
+
+// A time to visit KAI Wellness, where KAI is
+Slot :: struct {
+    id:        i64;
+    day:       string;   // e.g 2027-01-14
+    startTime: string;   // e.g 16:40
+    endTime:   string;
+    freeSpots: int;
+}
+
+// The answer of Computicket, with only what is read of it
+@private
+Reply :: struct {
+    data: [..]Arrangement;
+}
+
+@private
+Arrangement :: struct {
+    organizer: Organizer;
+    intervals: [..]Interval;
+}
+
+@private
+Organizer :: struct {
+    id: int;
+}
+
+@private
+Interval :: struct {
+    id:           i64;
+    fromDateTime: time.Time;   // In the time of Copenhagen, without an offset
+    toDateTime:   time.Time;
+    freeSpots:    int;
+}
+
+// The times that KAI has opened for booking, on weekdays and in weekends, also those that are full
+getSlots :: (settings: *config.ComputicketSettings) -> [..]Slot, error {
+    slots: [..]Slot;
+    headers := [http.Header{"SiteId", settings.siteId}];
+    response, err := http.request("GET", sprint("%/v2/arrangements", settings.url), headers);
+    if err != null { return slots, errors.make("Computicket doesn't answer", kind: app.Unavailable, cause: err); }
+    defer response.free();
+    if response.status != 200 { return slots, errors.make("Computicket answers % for the free times", response.status, kind: app.Unavailable); }
+    reply, err2 := json.decode<Reply>(response.body);
+    if err2 != null { return slots, err2; }
+
+    found := false;
+    for a in reply.data {
+        if a.organizer.id != settings.organizerId { continue; }
+        found = true;
+        for i in a.intervals {
+            slots.add(Slot{id: i.id, day: i.fromDateTime.format(time.DateOnly), startTime: i.fromDateTime.format("15:04"),
+                endTime: i.toDateTime.format("15:04"), freeSpots: i.freeSpots});
+        }
+    }
+    // Rather an error than to look as if nothing is ever free
+    if !found { return slots, errors.make("Computicket has nothing of KAI (organizer %)", settings.organizerId, kind: app.Unavailable); }
+    return slots, null;
 }

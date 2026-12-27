@@ -1,0 +1,14 @@
+# The settings of the service on the server, in Docker (deploy/). The owner and the mail service are in
+# appSettings.production.secrets.toml, which isn't in git
+
+connectionString = "host=database dbname=kai user=postgres"   # The password is PGPASSWORD, of deploy/.env
+secureCookies = true
+developmentSignIn = false
+appFolder = "website"
+
+[monitoring]
+seconds = 30
+
+[logging]                     # Docker keeps the log: docker compose logs service
+console = true
+folder = ""

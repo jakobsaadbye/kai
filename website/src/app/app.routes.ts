@@ -3,11 +3,11 @@ import { signedIn } from './auth/guard';
 import { Login } from './pages/login/login';
 
 export const routes: Routes = [
-  { path: 'login', title: 'Log ind · KAI-vagt', component: Login },
+  { path: 'login', title: 'Log ind · Kai+', component: Login },
   {
     path: '',
     pathMatch: 'full',
-    title: 'Dine ønsker · KAI-vagt',
+    title: 'Dine ønsker · Kai+',
     canActivate: [signedIn],
     loadComponent: () => import('./pages/wishes/wishes').then((m) => m.Wishes),
   },

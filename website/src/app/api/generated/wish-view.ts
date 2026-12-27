@@ -5,4 +5,5 @@ export interface WishView {
   day: string;
   fromTime: string;
   toTime: string;
+  freeTimes: string[];
 }

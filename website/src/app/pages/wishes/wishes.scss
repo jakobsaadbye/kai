@@ -45,6 +45,15 @@
     display: block;
   }
 
+  .waiting {
+    color: #6b6b6b;
+  }
+
+  .free {
+    color: #1a6b2f;
+    font-weight: 600;
+  }
+
   strong::first-letter {
     text-transform: uppercase;
   }

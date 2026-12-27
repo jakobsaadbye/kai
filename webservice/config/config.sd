@@ -21,6 +21,8 @@ AppSettings :: struct {
     appFolder:         string;   // The built website, served at /. Empty when ng serve serves it
     owner:             OwnerSettings;
     computicket:       ComputicketSettings;
+    monitoring:        MonitoringSettings;
+    mail:              MailSettings;
     logging:           LoggingSettings;
 }
 
@@ -31,8 +33,21 @@ OwnerSettings :: struct {
 
 // The API of the site that KAI sells its tickets on
 ComputicketSettings :: struct {
-    url:    string = "https://api.computicket.dk";
-    siteId: string = "kbhswc";   // The site's name in the url, computicket.dk/kbhswc
+    url:         string = "https://api.computicket.dk";
+    siteId:      string = "kbhswc"; // The site's name in the url, computicket.dk/kbhswc
+    organizerId: int = 103829;      // KAI, among those who sell on the site
+}
+
+// How often Computicket is asked for free times (src/monitoring)
+MonitoringSettings :: struct {
+    seconds: int = 30;   // Between two checks. 0 for never
+}
+
+// The service that sends the mails, by the API of Resend (src/mail)
+MailSettings :: struct {
+    url:    string = "https://api.resend.com";
+    apiKey: string;   // A secret. Empty writes the mails to the log instead
+    from:   string;   // e.g Kai+ <hej@example.dk>, of a domain that is verified at Resend
 }
 
 // Where the service writes its log (src/app/log.sd)
@@ -85,5 +100,7 @@ check :: (settings: AppSettings) -> [..]string {
     if settings.owner.email == ""        { problems.add("[owner] email is missing"); }
     if settings.computicket.url == ""    { problems.add("[computicket] url is missing"); }
     if settings.computicket.siteId == "" { problems.add("[computicket] siteId is missing"); }
+    if settings.monitoring.seconds != 0 && settings.monitoring.seconds < 10 { problems.add("[monitoring] seconds must be 0 or at least 10, to go easy on Computicket"); }
+    if settings.mail.apiKey != "" && settings.mail.from == "" { problems.add("[mail] from is missing"); }
     return problems;
 }

@@ -1,26 +1,61 @@
 namespace tests;
 
-// A pretend Computicket, so the tests sign in without the real one: the PIN 1234 is right for every email, and with
-// the PIN "down" it fails
+// A pretend Computicket, so the tests sign in and find free times without the real one, and a pretend mail service.
+// The PIN 1234 is right for every email, and with the PIN "down" it fails. The free times are those of
+// arrangements.json in the folder of the test (t.slots()), and a mail that is sent is added to mails.txt there
 
+import os;
 import web;
 import errors;
+use fmt;
 
 ComputicketSession :: struct {
     @embed base: web.Session;
+    folder: string;
 }
 
-pretendComputicket :: () -> *web.Router<ComputicketSession> {
-    root := web.newRouter(ComputicketSession{});
+pretendComputicket :: (folder: string) -> *web.Router<ComputicketSession> {
+    root := web.newRouter(ComputicketSession{folder: folder});
     root.handle(.post, authenticate, path: "/auth/authenticate");
+    root.handle(.get, arrangements, path: "/v2/arrangements");
+    root.handle(.post, emails, path: "/emails");
+    root.onResult(writeResult);
     return root;
+}
+
+// The value of a handler that gives one. The others have written their answer themselves
+@private
+writeResult :: (session: *ComputicketSession, result: string) {
+    if result != "null" { session.response.write(result); }
 }
 
 @web.handler
 authenticate :: (session: *ComputicketSession, identifier: string, password: string) -> bool {
-    site, _ := session.request.header("SiteId");
-    if site != "kbhswc" { throw web.badRequest("No site"); }
+    checkSite(session);
     if password == "down" { throw errors.make("Down"); }
     if password != "1234" { throw web.notFound("NotFound"); }   // As the real one answers a wrong PIN
     return true;
+}
+
+@web.handler
+arrangements :: (session: *ComputicketSession) {
+    checkSite(session);
+    os.appendFile(sprint("%/asked.txt", session.folder) as os.Path, "x");
+    text, err := os.readFile(sprint("%/arrangements.json", session.folder) as os.Path);
+    if err != null { throw errors.make("Down"); }
+    session.response.write(text);
+}
+
+@web.handler
+emails :: (session: *ComputicketSession) {
+    key, _ := session.request.header("Authorization");
+    if key != "Bearer test-key" { throw web.unauthorized("No key"); }
+    if os.fileExists(sprint("%/mailDown", session.folder) as os.Path) { throw errors.make("Down"); }
+    os.appendFile(sprint("%/mails.txt", session.folder) as os.Path, sprint("%\n", session.request.body));
+}
+
+@private
+checkSite :: (session: *ComputicketSession) {
+    site, _ := session.request.header("SiteId");
+    if site != "kbhswc" { throw web.badRequest("No site"); }
 }

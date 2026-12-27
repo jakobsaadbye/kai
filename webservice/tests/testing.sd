@@ -22,6 +22,7 @@ import allocators;
 import config;
 import app;
 import server;
+import monitoring;
 import database;
 import dbms;
 import dbms.postgres;
@@ -203,13 +204,16 @@ OwnerEmail :: "ejer@example.dk";
 
 // The service of the test on its database, with a pretend Computicket of its own
 start :: method (t: *Test, connectionString: string) -> error {
-    t.computicket = pretendComputicket();
+    t.computicket = pretendComputicket(t.folder);
     url, pretending := listen(&t.computicket.app.server);
     t.pretending = pretending;
 
     t.settings.connectionString = connectionString;
     t.settings.owner.email      = OwnerEmail;
     t.settings.computicket.url  = url;
+    t.settings.mail.url         = url;
+    t.settings.mail.apiKey      = "test-key";
+    t.settings.mail.from        = "Kai+ <hej@example.dk>";
     t.settings.logging.console  = false;
     t.settings.logging.folder   = sprint("%/logs", t.folder);
     started, err := server.start(t.settings);
@@ -233,6 +237,7 @@ stop :: method (t: *Test) {
         serving.join();
     }
     if t.service == null { return; }
+    monitoring.stopMonitoring(t.service);
     t.service.pool.close();
     t.sql.close();
 }

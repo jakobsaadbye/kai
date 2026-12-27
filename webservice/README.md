@@ -1,7 +1,7 @@
 # Webservice
 
-The service of the KAI website, in [Saad](https://github.com/jakobsaadbye/Saad) on `std/web`, with Postgres. It keeps
-when the user wants to go to KAI Wellness. Its API is its functions: a function with `@rpc` in a feature of `src/` is
+The service of Kai+, in [Saad](https://github.com/jakobsaadbye/Saad) on `std/web`, with Postgres. It keeps
+when the user wants to go to KAI Wellness, and mails them when there is a free time. Its API is its functions: a function with `@rpc` in a feature of `src/` is
 called with `POST /rpc/<name>` and the body `{"method": "<name>", "params": {...}}`. It answers `{"result": ...}`, or
 `{"error": {"tag": ..., "message": ...}}` with the status of the error. The website calls it through the client that
 `scripts/generateApi.sh` writes from the handlers. See [CODING_STANDARDS.md](CODING_STANDARDS.md).
@@ -37,6 +37,8 @@ over it (not in git; copy the example). The environment is `APP_ENVIRONMENT`, de
 | `appFolder` | | the folder of the built website, served at `/`. Empty when `ng serve` serves it |
 | `[owner]` `email` | | the one who can sign in, the email of a Computicket profile |
 | `[computicket]` `url`, `siteId` | `https://api.computicket.dk`, `kbhswc` | the API of Computicket, and KAI's site there |
+| `[monitoring]` `seconds` | `30` | between two checks for free times. `0` for never, as in `local` |
+| `[mail]` `apiKey`, `from` | | an API key of [Resend](https://resend.com) and the sender. Without a key the mails are written to the log |
 | `[logging]` `console`, `folder` | `true`, `logs` | writes the log to the terminal, and to a file a day in the folder |
 
 ## Signing in
@@ -44,3 +46,10 @@ over it (not in git; copy the example). The environment is `APP_ENVIRONMENT`, de
 The website signs in with the email and PIN of a Computicket profile. Only a user of the table `users` can; the owner
 of the settings is made one when the table is empty. The service passes the PIN on to Computicket and neither keeps nor
 logs it. A PIN is 4 digits, so after 5 failed tries within 15 minutes no more are passed on.
+
+## The monitoring
+
+A thread asks Computicket for the times of KAI every 30 seconds, but only while a wish is waiting, and less often while
+it fails. A time that opens within a wish is mailed once, and again if it is taken and opens later (`src/monitoring`).
+`GET /health` tells whether it works. Computicket's `robots.txt` asks robots to stay away, so ask them before running it
+for good.

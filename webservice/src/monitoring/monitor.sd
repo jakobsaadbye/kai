@@ -1,0 +1,214 @@
+namespace monitoring;
+
+// Looks for free times in KAI Wellness, and mails the users who wished for them.
+//
+//   - A thread of its own checks every [monitoring] seconds. Computicket is asked once a check, however many wishes
+//     there are, and not at all when no wish is waiting. While it fails it is asked less often.
+//   - A time that opens within a wish is kept in free_times, so it is mailed once. When it is taken it gets a gone_at,
+//     and is mailed again if it opens again.
+//   - std/http waits for an answer without a timeout, so a second thread ends the service when a check hangs. Docker
+//     starts it again (restart: in deploy/compose.yml).
+
+import os;
+import dbms;
+import database;
+import time;
+import thread;
+import errors;
+import allocators;
+import mem;
+import app;
+import computicket;
+import mail;
+use entities;
+use fmt;
+
+// Where the user books
+BookingUrl :: "https://computicket.dk/kbhswc";
+
+// A time that comes and goes is mailed at most this often
+@private MinutesBetweenMails :: 10;
+
+// A check that takes longer hangs
+@private HangingMinutes :: 3;
+
+// While Computicket fails, the wait doubles up to this many times the usual
+@private LongestWait :: 8;
+
+// Starts the threads, unless the settings turn the monitoring off
+startMonitoring :: (service: *app.Service) {
+    if service.settings.monitoring.seconds == 0 { service.log.info("Monitoring: off"); return; }
+    if service.settings.mail.apiKey == "" { service.log.info("Monitoring: the mails are only written here, as [mail] apiKey isn't set"); }
+    for run in [checkForever, endWhenHanging] {
+        started, err := thread.spawn(run, service);
+        if err != null { service.log.error("Monitoring: it couldn't start: %", err.message); return; }
+        service.monitor.threads.add(started);
+    }
+}
+
+// Ends the threads, after the check that runs, and waits for them
+stopMonitoring :: (service: *app.Service) {
+    monitor := &service.monitor;
+    monitor.mutex.lock();
+    monitor.stop = true;
+    monitor.mutex.unlock();
+    for i in 0..monitor.threads.count { monitor.threads.indexRef(i).join(); }
+    monitor.threads.clear();
+}
+
+@private
+checkForever :: (service: *app.Service) {
+    // What a check allocates is freed after it, like the memory of a request
+    arena := allocators.newArena(1 << 20);
+    mem.setAllocator(arena.allocator());
+    monitor := &service.monitor;
+    while true {
+        monitor.mutex.lock();
+        monitor.checkingSince = time.now();
+        monitor.mutex.unlock();
+        failed := false;
+        try {
+            check(service);
+        } catch (err) {
+            failed = true;
+            service.log.error("Monitoring: %", errors.describe(err));
+        }
+        monitor.mutex.lock();
+        monitor.checkingSince = null;
+        if failed { monitor.failures += 1; } else { monitor.failures = 0; }
+        failures := monitor.failures;
+        monitor.mutex.unlock();
+        arena.clear();
+
+        times := 1;
+        while failures > 0 && times < LongestWait { times *= 2; failures -= 1; }
+        if waitOrStop(service, service.settings.monitoring.seconds * 1000 * times) { return; }
+    }
+}
+
+@private
+endWhenHanging :: (service: *app.Service) {
+    while !waitOrStop(service, 5000) {
+        service.monitor.mutex.lock();
+        since := service.monitor.checkingSince;
+        service.monitor.mutex.unlock();
+        if since != null && time.since(since.value()) > HangingMinutes * time.Minute {
+            service.log.error("Monitoring: a check has taken over % minutes, so the service ends", HangingMinutes);
+            os.exit(1);
+        }
+    }
+}
+
+// Waits, and gives true at once when the threads must end
+@private
+waitOrStop :: (service: *app.Service, milliseconds: int) -> bool {
+    SliceMs :: 200;
+    waited := 0;
+    while waited < milliseconds {
+        if stopping(service) { return true; }
+        thread.sleep(SliceMs);
+        waited += SliceMs;
+    }
+    return stopping(service);
+}
+
+@private
+stopping :: (service: *app.Service) -> bool {
+    service.monitor.mutex.lock();
+    defer service.monitor.mutex.unlock();
+    return service.monitor.stop;
+}
+
+// Asks Computicket once, keeps what opened and what was taken, and sends the mails
+check :: (service: *app.Service) {
+    conn := service.pool.get();
+    defer service.pool.put(conn);
+    db := database.open(conn);
+    now := app.copenhagenNow(conn);
+    today, _ := time.parse(now.slice(0, 10));
+
+    waiting: [..]*Wish;
+    for *w in db.wishes.where(w => !w.day.before(today)).all() {
+        if sprint("% %", w.day.format(time.DateOnly), w.toTime.slice(0, 5)) > now { waiting.add(w); }
+    }
+    if waiting.count == 0 { return; }
+
+    slots, err := computicket.getSlots(&service.settings.computicket);
+    if err != null { throw err; }
+    for w in waiting { keepFreeTimes(&db, w, slots, now); }
+    db.saveChanges();
+    mailFailed := false;
+    for *user in db.users.all() {
+        // It doesn't stop the mails of others, or the next checks
+        try {
+            mailUser(service, &db, user, now);
+        } catch (failed) {
+            mailFailed = true;
+            service.log.error("Monitoring: user % couldn't be mailed: %", user.id, errors.describe(failed));
+        }
+    }
+    service.monitor.mutex.lock();
+    service.monitor.mailFailed = mailFailed;
+    service.monitor.mutex.unlock();
+}
+
+// The free times of the wish, as Computicket has them now
+@private
+keepFreeTimes :: (db: *database.Database, wish: *Wish, slots: [..]computicket.Slot, now: string) {
+    wishId := wish.id;
+    day := wish.day.format(time.DateOnly);
+    kept := db.freeTimes.where(f => f.wishId == wishId && f.goneAt == null).all();
+    free: [..]i64;
+    for s in slots {
+        fits := s.day == day && s.startTime >= wish.fromTime.slice(0, 5) && s.startTime <= wish.toTime.slice(0, 5);
+        if !fits || s.freeSpots <= 0 || sprint("% %", s.day, s.startTime) <= now { continue; }
+        free.add(s.id);
+        found := false;
+        for *f in kept { if f.slotId == s.id { f.freeSpots = s.freeSpots as i32; found = true; } }
+        if found { continue; }
+        f := db.freeTimes.create();
+        f.wishId    = wishId;
+        f.slotId    = s.id;
+        f.startTime = s.startTime;
+        f.endTime   = s.endTime;
+        f.freeSpots = s.freeSpots as i32;
+    }
+    for *f in kept { if free.indexOf(f.slotId) < 0 { f.goneAt = time.now(); } }
+}
+
+// One mail to the user about the free times they haven't been told of. When it can't be sent, the next check tries again
+@private
+mailUser :: (service: *app.Service, db: *database.Database, user: *User, now: string) {
+    userId := user.id;
+    recently := time.now().add(-MinutesBetweenMails * time.Minute);
+    rows: [..]*FreeTime;
+    slots: [..]i64;
+    texts: [..]FreeTimeText;
+    for *w in db.wishes.where(w => w.userId == userId).orderBy(w => w.day).all() {
+        wishId := w.id;
+        for *f in db.freeTimes.where(f => f.wishId == wishId && f.goneAt == null && f.mailedAt == null).orderBy(f => f.startTime).all() {
+            slotId := f.slotId;
+            if sprint("% %", w.day.format(time.DateOnly), f.startTime.slice(0, 5)) <= now { continue; }
+            if mailedAfter(db, wishId, slotId, recently) { continue; }
+            rows.add(f);
+            if slots.indexOf(slotId) >= 0 { continue; }   // Two wishes can want the same time
+            slots.add(slotId);
+            texts.add(FreeTimeText{day: w.day, startTime: f.startTime.slice(0, 5), endTime: f.endTime.slice(0, 5), freeSpots: f.freeSpots as int});
+        }
+    }
+    if texts.count == 0 { return; }
+    err := mail.send(service, user.email, subjectOf(texts), textOf(texts, BookingUrl));
+    if err != null { throw err; }
+    for f in rows { f.mailedAt = time.now(); }
+    db.saveChanges();
+    service.log.info("Monitoring: mailed user % about % free times", user.id, texts.count);
+}
+
+// If the user was told of the time after the cutoff, when it was free before
+@private
+mailedAfter :: (db: *database.Database, wishId: i64, slotId: i64, cutoff: time.Time) -> bool {
+    for f in db.freeTimes.where(f => f.wishId == wishId && f.slotId == slotId && f.mailedAt != null).all() {
+        if f.mailedAt.value().after(cutoff) { return true; }
+    }
+    return false;
+}

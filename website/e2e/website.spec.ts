@@ -56,6 +56,7 @@ test('a wish is made with the calendar, and deleted', async ({ page }) => {
   await page.getByRole('button', { name: 'Giv mig besked' }).click();
   const wish = page.getByRole('listitem').filter({ hasText: 'lørdag d. 16. januar 2027' });
   await expect(wish).toContainText('Kl. 16:00–20:00');
+  await expect(wish.getByText('Venter på en ledig tid')).toBeVisible();
   await expect(page.locator('#day')).toHaveValue('');
   await expectAccessible(page);
 
@@ -80,4 +81,18 @@ test('a day that is not whole or has passed is told, and not sent', async ({ pag
     await expect(page.getByRole('alert')).toBeVisible();
     await expect(page.getByText('Du har ingen ønsker endnu.')).toBeVisible();
   }
+});
+
+test('a wish with a free time links to where it is booked', async ({ page }) => {
+  await signIn(page);
+  for (const day of ['14/01/2027', '15/01/2027']) {
+    await page.locator('#day').fill(day);
+    await page.getByRole('button', { name: 'Giv mig besked' }).click();
+    await expect(page.locator('#day')).toHaveValue('');
+  }
+  await expect(page.getByRole('link', { name: 'Ledig kl. 07:00. Book nu' })).toHaveAttribute(
+    'href',
+    'https://computicket.dk/kbhswc',
+  );
+  await expectAccessible(page);
 });

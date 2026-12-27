@@ -6,6 +6,7 @@ namespace wishes;
 import web;
 import dbms;
 import time;
+import app;
 import app.Session;
 import app.rpc;
 import app.Api;
@@ -23,17 +24,18 @@ addRoutes :: (api: *Api) {
 
 // A wish as the website sees it, in the time of Copenhagen
 WishView :: struct {
-    id:       i64;
-    day:      string;   // e.g 2027-01-14
-    fromTime: string;   // e.g 16:00
-    toTime:   string;   // e.g 20:00
+    id:        i64;
+    day:       string;  // e.g 2027-01-14
+    fromTime:  string;  // e.g 16:00
+    toTime:    string;  // e.g 20:00
+    freeTimes: [..]string;   // The times that are free now, e.g 16:40
 }
 
 // The wishes of the user from today on, the first day first
 @rpc
 getWishes :: (session: *Session) -> [..]WishView {
     userId := session.user.id;
-    today, _ := time.parse(copenhagenNow(session).slice(0, 10));
+    today, _ := time.parse(app.copenhagenNow(session.conn).slice(0, 10));
     views: [..]WishView;
     for *w in session.db.wishes.where(w => w.userId == userId && !w.day.before(today)).orderBy(w => w.day).orderBy(w => w.fromTime).all() {
         views.add(viewOf(w));
@@ -47,7 +49,7 @@ createWish :: (session: *Session, day: string, fromTime: string, toTime: string)
     if !isDate || date.format(time.DateOnly) != day { throw web.badRequest("Vælg en gyldig dato"); }
     if !isClock(fromTime) || !isClock(toTime) { throw web.badRequest("Vælg gyldige tidspunkter"); }
     if fromTime >= toTime { throw web.badRequest("Fra skal være før til"); }
-    if sprint("% %", day, toTime) <= copenhagenNow(session) { throw web.badRequest("Tidspunktet er allerede passeret"); }
+    if sprint("% %", day, toTime) <= app.copenhagenNow(session.conn) { throw web.badRequest("Tidspunktet er allerede passeret"); }
 
     userId := session.user.id;
     if session.db.wishes.where(w => w.userId == userId && w.day == date && w.fromTime == fromTime && w.toTime == toTime).exists() {
@@ -73,7 +75,9 @@ deleteWish :: (session: *Session, id: i64) {
 @private
 viewOf :: (w: *Wish) -> WishView {
     // Postgres gives a time as 16:00:00
-    return WishView{id: w.id, day: w.day.format(time.DateOnly), fromTime: w.fromTime.slice(0, 5), toTime: w.toTime.slice(0, 5)};
+    view := WishView{id: w.id, day: w.day.format(time.DateOnly), fromTime: w.fromTime.slice(0, 5), toTime: w.toTime.slice(0, 5)};
+    for f in w.freeTimes().where(f => f.goneAt == null).orderBy(f => f.startTime).all() { view.freeTimes.add(f.startTime.slice(0, 5)); }
+    return view;
 }
 
 // If the text is a time of the day, 00:00 to 23:59
@@ -82,12 +86,4 @@ isClock :: (text: string) -> bool {
     if text.len != 5 || text[2] != ':' { return false; }
     for i in [0, 1, 3, 4] { if text[i] < '0' || text[i] > '9' { return false; } }
     return text < "24:00" && text[3] < '6';
-}
-
-// The time now where KAI is, e.g 2027-01-14 16:05, which sorts as text
-@private
-copenhagenNow :: (session: *Session) -> string {
-    // SQL by hand: Postgres knows the time zones, with daylight saving time, wherever the service runs
-    now, _ := session.conn.queryOne<string>("SELECT to_char(now() AT TIME ZONE 'Europe/Copenhagen', 'YYYY-MM-DD HH24:MI')");
-    return now;
 }

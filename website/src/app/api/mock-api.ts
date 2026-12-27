@@ -3,7 +3,10 @@ import { Injectable } from '@angular/core';
 import { delay, Observable, of, switchMap, throwError, timer } from 'rxjs';
 import { Api, UserView, WishView } from './generated';
 
-/** Answers from memory, so the website runs without the service. Any email signs in, with the PIN 1234. */
+/**
+ * Answers from memory, so the website runs without the service. Any email signs in, with the PIN 1234. Every other wish
+ * has a free time.
+ */
 @Injectable()
 export class MockApi extends Api {
   private user: UserView | null = null;
@@ -46,7 +49,7 @@ export class MockApi extends Api {
     const same = (w: WishView) =>
       w.day === wish.day && w.fromTime === wish.fromTime && w.toTime === wish.toTime;
     if (this.wishes.some(same)) return this.fail(409, 'web.Conflict', 'Du har allerede det ønske');
-    const made = { id: this.nextId++, ...wish };
+    const made = { id: this.nextId++, ...wish, freeTimes: this.nextId % 2 ? [wish.fromTime] : [] };
     this.wishes.push(made);
     return this.ok(made);
   }

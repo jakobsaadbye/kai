@@ -1,0 +1,33 @@
+namespace mail;
+
+// Sending a mail, with the API of Resend. Without an API key the mail is written to the log, e.g on your own machine
+
+import http;
+import errors;
+import app;
+import encodings.json;
+use fmt;
+
+@private
+Message :: struct {
+    from:    string;
+    to:      [..]string;
+    subject: string;
+    text:    string;
+}
+
+send :: (service: *app.Service, to: string, subject: string, text: string) -> error {
+    settings := &service.settings.mail;
+    if settings.apiKey == "" {
+        service.log.info("Mail: not sent, as [mail] apiKey isn't set\nSubject: %\n\n%", subject, text);
+        return null;
+    }
+    message := Message{from: settings.from, subject: subject, text: text};
+    message.to.add(to);
+    headers := [http.Header{"Authorization", sprint("Bearer %", settings.apiKey)}, http.Header{"Content-Type", "application/json"}];
+    response, err := http.request("POST", sprint("%/emails", settings.url), headers, json.encode(message));
+    if err != null { return errors.make("The mail service doesn't answer", kind: app.Unavailable, cause: err); }
+    defer response.free();
+    if response.status != 200 { return errors.make("The mail service answers %: %", response.status, response.body.copy(), kind: app.Unavailable); }
+    return null;
+}

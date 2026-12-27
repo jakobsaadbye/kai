@@ -9,6 +9,9 @@ appFolder = ""                # ng serve serves the website at :4200
 [owner]                       # The one who can sign in
 email = "ejer@example.dk"
 
+[monitoring]
+seconds = 0                   # Off. 30 asks the real Computicket for free times every 30 seconds, while there are wishes
+
 [logging]                     # To the terminal, and added to logs/<date>.txt, a file a day (not in git)
 console = true
 folder = "logs"

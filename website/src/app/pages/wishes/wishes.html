@@ -1,5 +1,5 @@
 <header class="bar">
-  <strong>KAI-vagt</strong>
+  <strong>Kai+</strong>
   <button class="function-link" type="button" (click)="signOut()">Log af</button>
 </header>
 
@@ -77,6 +77,13 @@
             <div>
               <strong>{{ wish.day | date: dayFormat }}</strong>
               <span>Kl. {{ wish.fromTime }}–{{ wish.toTime }}</span>
+              @if (wish.freeTimes.length) {
+                <a class="free" [href]="bookingUrl">
+                  Ledig kl. {{ wish.freeTimes.join(' og ') }}. Book nu
+                </a>
+              } @else {
+                <span class="waiting">Venter på en ledig tid</span>
+              }
             </div>
             <button
               class="function-link"
