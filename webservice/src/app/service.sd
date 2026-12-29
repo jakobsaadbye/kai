@@ -46,3 +46,22 @@ newService :: (settings: config.AppSettings) -> *Service {
 connect :: method (service: *Service) -> dbms.Connection, error {
     return postgres.connect(service.settings.connectionString);
 }
+
+// A connection of the pool, for a request or a check. Give it back with service.pool.put(). The pool keeps those that are
+// lost, e.g when Postgres restarts for an update, so one that doesn't answer connects again
+takeConnection :: method (service: *Service) -> *dbms.Connection, error {
+    conn, err := service.pool.get();
+    if err != null { return null, err; }
+    // SQL by hand: it reads no table
+    _, _, lost := conn.queryOne<int>("SELECT 1");
+    if lost == null { return conn, null; }
+    service.log.info("The connection to the database is lost, and is made again: %", lost.message);
+    conn.close();
+    made, err2 := service.connect();
+    if err2 != null {
+        service.pool.put(conn);   // Closed: the next who takes it tries again
+        return null, err2;
+    }
+    conn.driver = made.driver;
+    return conn, null;
+}

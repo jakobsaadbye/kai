@@ -128,7 +128,8 @@ stopping :: (service: *app.Service) -> bool {
 
 // Asks Computicket once, keeps what opened and what was taken, and sends the mails
 check :: (service: *app.Service) {
-    conn := service.pool.get();
+    conn, lost := service.takeConnection();
+    if lost != null { throw lost; }
     defer service.pool.put(conn);
     db := database.open(conn);
     now := app.copenhagenNow(conn);

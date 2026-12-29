@@ -2,6 +2,7 @@ namespace tests;
 
 // The API over HTTP: POST /rpc/<method> with {"method", "params"}, who may call what, and the errors
 
+import monitoring;
 use fmt;
 
 @test
@@ -29,4 +30,18 @@ envelope :: (t: *Test) {
     t.expect("a missing parameter", c.call("saveWatch", "{\"day\":\"2999-01-14\"}").status, 400);
     t.expect("the method of the body must be the one of the path",
         c.request("POST", "/rpc/getMe", "{\"method\":\"getWatches\",\"params\":{}}").tag, "web.BadRequest");
+}
+
+@test
+lostConnections :: (t: *Test) {
+    c := t.client();
+    c.signIn("eva@example.dk", "1234");
+    // As when Postgres restarts under the service
+    t.exec("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()");
+    t.expect("the next request connects again", c.call("getMe").status, 200);
+    t.expect("and signing in works", c.signIn("eva@example.dk", "1234").status, 200);
+    t.exec("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()");
+    t.slots(interval(1, "2999-01-14T16:40:00", "2999-01-14T18:40:00", 0));
+    monitoring.check(t.service);
+    t.check("and so does the monitoring", t.value("SELECT count(*) FROM kai_times") != "0");
 }

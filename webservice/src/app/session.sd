@@ -36,7 +36,9 @@ newApp :: (service: *Service) -> *web.Router<Session> {
 enter :: (session: *Session) {
     request := session.request;
     session.service.log.info("% %", request.method, request.path);
-    session.conn = session.service.pool.get();
+    conn, err := session.service.takeConnection();
+    if err != null { throw err; }
+    session.conn = conn;
     session.db   = database.open(session.conn);
 }
 
